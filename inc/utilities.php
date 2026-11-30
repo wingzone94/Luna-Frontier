@@ -493,6 +493,36 @@ function node_deduplicate_post_categories( $categories ) {
 }
 
 /**
+ * フロントのバッジに出さないデフォルトカテゴリ（Uncategorized）を除く。
+ *
+ * @param array<int, WP_Term>|mixed $categories Category terms.
+ * @return array<int, WP_Term>
+ */
+function node_exclude_default_category( $categories ) {
+    if ( empty( $categories ) || ! is_array( $categories ) ) {
+        return array();
+    }
+
+    $default_id = (int) get_option( 'default_category' );
+    if ( ! $default_id ) {
+        return array_values( $categories );
+    }
+
+    $filtered = array();
+    foreach ( $categories as $category ) {
+        if ( ! $category || is_wp_error( $category ) || ! isset( $category->term_id ) ) {
+            continue;
+        }
+        if ( (int) $category->term_id === $default_id ) {
+            continue;
+        }
+        $filtered[] = $category;
+    }
+
+    return $filtered;
+}
+
+/**
  * 記事に付与されたカテゴリのうち、フロント表示用に整理した一覧を返す。
  *
  * @param int|null $post_id Post ID.
@@ -504,7 +534,7 @@ function node_get_post_categories_for_display( $post_id = null ) {
         return array();
     }
 
-    $assigned_categories = get_the_category( $post_id );
+    $assigned_categories = node_exclude_default_category( get_the_category( $post_id ) );
     $categories          = node_deduplicate_post_categories( $assigned_categories );
     $primary_id = absint( get_post_meta( $post_id, '_node_primary_category', true ) );
     if ( ! $primary_id ) {
