@@ -235,13 +235,13 @@
     border: 1px solid var(--md-sys-color-outline-variant);
 }
 
-/* Image lettering and the accessible HTML title have separate layout areas. */
+/* Eyecatch lettering sits at the top. Keep the 16:9 cover frame and anchor it to that edge. */
 .m3-elevated-nav-card__bg {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    object-position: center;
+    object-position: center top;
 }
 
 .m3-elevated-nav-card:hover {
