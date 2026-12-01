@@ -136,6 +136,77 @@ function lf_hero_slider_get_query_args(): array {
 }
 
 /**
+ * Measure effective Japanese-equivalent character count of a slide title.
+ *
+ * Counts full-width characters as 1 and half-width characters as 0.5 (rounded up)
+ * so mixed-script titles with ASCII product names are not overly shrunk.
+ *
+ * @param string $title Raw post/slide title.
+ * @return int Effective character count.
+ */
+function lf_hero_slider_get_title_effective_length( string $title ): int {
+	$plain = wp_strip_all_tags( $title );
+	$plain = html_entity_decode( $plain, ENT_QUOTES, 'UTF-8' );
+	$plain = preg_replace( '/\s+/u', ' ', trim( $plain ) );
+	$plain = is_string( $plain ) ? $plain : '';
+
+	if ( '' === $plain ) {
+		return 0;
+	}
+
+	if ( function_exists( 'mb_strwidth' ) ) {
+		return (int) ceil( mb_strwidth( $plain, 'UTF-8' ) / 2 );
+	}
+
+	if ( function_exists( 'mb_strlen' ) ) {
+		return mb_strlen( $plain, 'UTF-8' );
+	}
+
+	return strlen( $plain );
+}
+
+/**
+ * Resolve responsive title size tier from effective character length.
+ *
+ * Tiers:
+ * - xl: <= 15 chars
+ * - lg: 16 - 30 chars
+ * - md: 31 - 50 chars
+ * - sm: 51 - 69 chars
+ * - xs: >= 70 chars
+ *
+ * @param string $title Raw post/slide title.
+ * @return string One of 'xl', 'lg', 'md', 'sm', 'xs'.
+ */
+function lf_hero_slider_get_title_size( string $title ): string {
+	$length = lf_hero_slider_get_title_effective_length( $title );
+
+	if ( $length <= 15 ) {
+		$size = 'xl';
+	} elseif ( $length <= 30 ) {
+		$size = 'lg';
+	} elseif ( $length <= 50 ) {
+		$size = 'md';
+	} elseif ( $length <= 69 ) {
+		$size = 'sm';
+	} else {
+		$size = 'xs';
+	}
+
+	/**
+	 * Filter hero slide title size tier.
+	 *
+	 * @param string $size   Size tier ('xl', 'lg', 'md', 'sm', 'xs').
+	 * @param string $title  Slide title.
+	 * @param int    $length Effective character length.
+	 */
+	$filtered = (string) apply_filters( 'lf_hero_slider_title_size', $size, $title, $length );
+	$allowed  = array( 'xl', 'lg', 'md', 'sm', 'xs' );
+
+	return in_array( $filtered, $allowed, true ) ? $filtered : $size;
+}
+
+/**
  * Collect slide payload from WordPress posts.
  *
  * @return list<array<string, mixed>>
@@ -202,10 +273,13 @@ function lf_hero_slider_get_slides(): array {
 			$excerpt = wp_strip_all_tags( (string) $excerpt );
 			$excerpt = wp_trim_words( $excerpt, 28, '…' );
 
+			$title = (string) get_the_title( $post_id );
+
 			$slides[] = array(
 				'id'            => $post_id,
 				'url'           => get_permalink( $post_id ),
-				'title'         => get_the_title( $post_id ),
+				'title'         => $title,
+				'title_size'    => lf_hero_slider_get_title_size( $title ),
 				'excerpt'       => $excerpt,
 				'date'          => get_the_date( 'Y.m.d', $post_id ),
 				'datetime'      => get_the_date( DATE_W3C, $post_id ),
