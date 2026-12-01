@@ -68,7 +68,12 @@ $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 										<?php echo $slide['category_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 									<?php endif; ?>
 
-									<h3 class="lf-hero-slide__title">
+									<?php
+									$title_size = ! empty( $slide['title_size'] )
+										? (string) $slide['title_size']
+										: ( function_exists( 'lf_hero_slider_get_title_size' ) ? lf_hero_slider_get_title_size( (string) ( $slide['title'] ?? '' ) ) : 'lg' );
+									?>
+									<h3 class="lf-hero-slide__title" data-lf-hero-title-size="<?php echo esc_attr( $title_size ); ?>">
 										<a class="lf-hero-slide__title-link" href="<?php echo esc_url( $slide['url'] ); ?>">
 											<?php echo esc_html( $slide['title'] ); ?>
 										</a>
