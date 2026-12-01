@@ -51,8 +51,8 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 	object-fit: cover;
 }
 
-/* Keep the count and article badges beside the category links in multi-column grids. */
-@media (min-width: 701px) {
+/* Keep the count and article badges beside the category links when the card has room. */
+@container lf-card (min-width: 16rem) {
 	body.lf-theme .lf-topic-archive .m3-card__topline {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) fit-content(35%);
@@ -66,6 +66,7 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, auto);
 		min-inline-size: 0;
+		max-block-size: none;
 	}
 
 	/* The renderer emits up to three links, then the count for any remaining terms. */
