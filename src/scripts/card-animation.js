@@ -1,43 +1,3 @@
-/**
- * グリッドを調整して、中途半端な最後の行を隠す
- */
-const balanceGrid = (container) => {
-    // Paginated date archives and search pages must retain partial final rows.
-    if (container.closest('.lf-date-archive, .lf-search')) return;
-    const cards = Array.from(container.querySelectorAll('.m3-card, .m3-elevated-nav-card, .special-features__item'));
-    if (!cards.length) return;
-
-    // コンテナの幅とカードの幅から現在の列数を計算
-    const containerWidth = container.offsetWidth;
-    const cardWidth = cards[0].offsetWidth;
-    const gapWidth = parseFloat(getComputedStyle(container).gap) || 0;
-    
-    // 実効列数を算出
-    const columns = Math.floor((containerWidth + gapWidth) / (cardWidth + gapWidth));
-    
-    if (columns <= 1) {
-        cards.forEach(card => card.style.display = '');
-        return;
-    }
-
-    // 表示すべき総数（列数の倍数）を算出
-    const totalToDisplay = Math.floor(cards.length / columns) * columns;
-
-    // もし総数が列数未満なら（1行目すら満たしていない場合）、すべて表示して端数隠しをキャンセル
-    if (totalToDisplay === 0) {
-        cards.forEach(card => card.style.display = '');
-        return;
-    }
-
-    cards.forEach((card, index) => {
-        if (index < totalToDisplay) {
-            card.style.display = '';
-        } else {
-            card.style.display = 'none'; // 端数を隠す
-        }
-    });
-};
-
 const initCardLinkFallback = () => {
     document.querySelectorAll('.m3-card[data-card-url], .c-card[data-card-url]').forEach((card) => {
         if (card.dataset.cardLinkReady === 'true') return;
@@ -79,21 +39,7 @@ const CARD_MOTION_SELECTOR = [
 const getMotionCards = () => Array.from(document.querySelectorAll(CARD_MOTION_SELECTOR))
     .filter(card => !card.closest('.m3-product-card-container--nexus'));
 
-let cardGridReady = false;
 let cardMotionReady = false;
-
-const setupCardGrid = () => {
-    if (cardGridReady) return;
-
-    const gridContainers = document.querySelectorAll('.m3-post-grid__container');
-    if (gridContainers.length === 0) return;
-
-    cardGridReady = true;
-    gridContainers.forEach(container => {
-        balanceGrid(container);
-        window.addEventListener('resize', () => balanceGrid(container), { passive: true });
-    });
-};
 
 export const hasBelowFoldCardMotion = () => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
@@ -107,7 +53,6 @@ export const hasBelowFoldCardMotion = () => {
 
 export const initCardAnimations = () => {
     initCardLinkFallback();
-    setupCardGrid();
 
     if (cardMotionReady || typeof gsap === 'undefined') return;
 
