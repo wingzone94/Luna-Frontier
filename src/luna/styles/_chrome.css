@@ -121,6 +121,10 @@ body.lf-theme :is(.lf-topic-nav__features, .lf-topic-nav__list) {
 	scrollbar-width: none;
 }
 
+body.lf-theme .lf-topic-nav__list {
+	flex-wrap: wrap;
+}
+
 body.lf-theme :is(.lf-topic-nav__features, .lf-topic-nav__list)::-webkit-scrollbar,
 body.lf-theme .lf-topic-nav__inner::-webkit-scrollbar {
 	display: none;
