@@ -21,10 +21,10 @@ class Luna_Hero_Title_Size_Test extends WP_UnitTestCase {
 		$this->assertSame( 15, lf_hero_slider_get_title_effective_length( 'あいうえおかきくけこさしすせそ' ) );
 		// Half-width 10 chars -> 5.
 		$this->assertSame( 5, lf_hero_slider_get_title_effective_length( '0123456789' ) );
-		// HTML tags & entities are decoded before measuring.
-		$this->assertSame( 5, lf_hero_slider_get_title_effective_length( '<strong>A &amp; B</strong>' ) );
-		// Mixed Japanese + ASCII.
-		$this->assertSame( 17, lf_hero_slider_get_title_effective_length( 'Nintendo Switch 2 最新情報まとめ' ) );
+		// HTML tags & entities are decoded before measuring ("A & B" -> width 5 -> 3).
+		$this->assertSame( 3, lf_hero_slider_get_title_effective_length( '<strong>A &amp; B</strong>' ) );
+		// Mixed Japanese (7 full-width = 14) + ASCII (18 half-width = 18) -> 32 / 2 = 16.
+		$this->assertSame( 16, lf_hero_slider_get_title_effective_length( 'Nintendo Switch 2 最新情報まとめ' ) );
 	}
 
 	public function test_title_size_tiers_cover_all_length_ranges(): void {
