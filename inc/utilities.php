@@ -1036,3 +1036,84 @@ function node_footer_menu_fallback() {
     }
     echo '</ul>';
 }
+
+/**
+ * 記事抜粋を日本語の文・単語途中で不自然に切らないプレーンテキストとして返す。
+ *
+ * 手動抜粋がある場合はそれを尊重し、自動抜粋では WordPress 標準の
+ * 55 語切断（[…]）を避けて文末句点または単語境界で整える。
+ *
+ * @param int|WP_Post|null $post      Post ID or object.
+ * @param int              $max_chars Maximum length in characters for auto-excerpts.
+ * @return string
+ */
+function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
+    $post_obj = get_post( $post );
+    if ( ! $post_obj instanceof WP_Post || post_password_required( $post_obj ) ) {
+        return '';
+    }
+
+    $max_chars = max( 20, $max_chars );
+
+    if ( has_excerpt( $post_obj ) ) {
+        $raw_excerpt       = trim( (string) $post_obj->post_excerpt );
+        $has_auto_ellipsis = 1 === preg_match( '/\[\s*(?:…|&hellip;|&#8230;|\.\.\.)\s*\]\s*$/u', $raw_excerpt );
+        if ( ! $has_auto_ellipsis || '' === trim( (string) $post_obj->post_content ) ) {
+            $text = strip_shortcodes( $raw_excerpt );
+            $text = wp_strip_all_tags( $text );
+            $text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+            $text = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+            $text = (string) preg_replace( '/\s*\[\s*(?:…|\.\.\.)\s*\]\s*$/u', '…', $text );
+            return $text;
+        }
+    }
+
+    $content = (string) $post_obj->post_content;
+    if ( function_exists( 'excerpt_remove_blocks' ) ) {
+        $content = excerpt_remove_blocks( $content );
+    }
+    if ( function_exists( 'excerpt_remove_footnotes' ) ) {
+        $content = excerpt_remove_footnotes( $content );
+    }
+    $content = strip_shortcodes( $content );
+    $without_captions = (string) preg_replace( '/<figcaption\b[^>]*>.*?<\/figcaption>/is', ' ', $content );
+    $without_captions = (string) preg_replace( '/<\/(?:p|h[1-6]|li|div|blockquote|figcaption)>/i', '$0 ', $without_captions );
+    $text             = html_entity_decode( wp_strip_all_tags( $without_captions ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+    $text             = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+    if ( '' === $text ) {
+        $content_with_spaces = (string) preg_replace( '/<\/(?:p|h[1-6]|li|div|blockquote|figcaption)>/i', '$0 ', $content );
+        $text                = html_entity_decode( wp_strip_all_tags( $content_with_spaces ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $text                = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+    }
+
+    if ( '' === $text || mb_strlen( $text, 'UTF-8' ) <= $max_chars ) {
+        return $text;
+    }
+
+    $slice    = mb_substr( $text, 0, $max_chars, 'UTF-8' );
+    $min_keep = max( 24, (int) floor( $max_chars * 0.25 ) );
+
+    // Prefer ending cleanly on the last sentence-ending punctuation within range.
+    if ( preg_match_all( '/[。！？][」』）\)]*/u', $slice, $matches, PREG_OFFSET_CAPTURE ) ) {
+        $last      = end( $matches[0] );
+        $byte_end  = $last[1] + strlen( $last[0] );
+        $char_end  = mb_strlen( substr( $slice, 0, $byte_end ), 'UTF-8' );
+        if ( $char_end >= $min_keep ) {
+            return mb_substr( $slice, 0, $char_end, 'UTF-8' );
+        }
+    }
+
+    // Avoid cutting inside an ASCII word/number sequence when truncating.
+    $next_char = mb_substr( $text, $max_chars, 1, 'UTF-8' );
+    $last_char = mb_substr( $slice, -1, 1, 'UTF-8' );
+    if ( preg_match( '/[A-Za-z0-9_-]/u', $last_char ) && preg_match( '/[A-Za-z0-9_-]/u', $next_char ) ) {
+        if ( preg_match( '/^(.*[^A-Za-z0-9_-])[A-Za-z0-9_-]+$/u', $slice, $word_match ) ) {
+            if ( mb_strlen( $word_match[1], 'UTF-8' ) >= $min_keep ) {
+                $slice = $word_match[1];
+            }
+        }
+    }
+
+    $slice = (string) preg_replace( '/[\s、,・:：;；「『（(\[\-]+$/u', '', $slice );
+    return '' !== $slice ? $slice . '…' : mb_substr( $text, 0, $max_chars, 'UTF-8' ) . '…';
+}
