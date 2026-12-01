@@ -3,6 +3,7 @@
 
 .lf-hero-slider {
 	--lf-hero-radius: var(--node-hero-card-radius, var(--m3-radius-large, 28px));
+	--lf-hero-panel: #1b2434;
 	--lf-hero-shadow: 0 8px 28px rgb(27 24 18 / 0.08);
 	--lf-hero-border: color-mix(in srgb, var(--md-sys-color-outline-variant, #d6c2b1) 80%, transparent);
 	box-sizing: border-box;
@@ -76,7 +77,6 @@
 	isolation: isolate;
 	overflow: hidden;
 	height: 100%;
-	min-height: clamp(320px, 38vw, 440px);
 	border-radius: var(--lf-hero-radius);
 	border: 1px solid var(--lf-hero-border);
 	background: var(--md-sys-color-surface-container, #ffe8d1);
@@ -119,7 +119,7 @@
 	align-items: stretch;
 	min-height: 0;
 	min-width: 0;
-	background: #1b2434;
+	background: var(--lf-hero-panel);
 }
 
 .lf-hero-slide__copy {
@@ -456,19 +456,27 @@
 	transform: translateY(-1px);
 }
 
-@media (max-width: 1199px) {
-	.lf-hero-slide__card { min-height: clamp(300px, 46vw, 400px); }
-}
-
 @media (min-width: 768px) {
 	.lf-hero-thumb__label {
 		min-block-size: 2.8em;
 	}
 
-	.lf-hero-slide__image {
-		object-position: 72% top;
+	/* Let a 16:9 image set the row height while allowing long titles to grow. */
+	.lf-hero-slide__media {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		align-self: stretch;
+		background: var(--lf-hero-panel);
 	}
 
+	.lf-hero-slide__media > :is(.lf-hero-slide__picture, .lf-hero-slide__image, .lf-hero-slide__fallback) {
+		position: absolute;
+		inset: 0;
+	}
+
+	.lf-hero-slide__image {
+		object-position: center;
+	}
 }
 
 @media (max-width: 767px) {
