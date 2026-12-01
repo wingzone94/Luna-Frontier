@@ -51,6 +51,36 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 	object-fit: cover;
 }
 
+/* Keep the count and article badges beside the category links in multi-column grids. */
+@media (min-width: 701px) {
+	body.lf-theme .lf-topic-archive .m3-card__topline {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) fit-content(35%);
+		align-items: start;
+		align-content: start;
+		min-block-size: calc(2 * 0.75rem * 1.2 + 12px);
+	}
+
+	body.lf-theme .lf-topic-archive .m3-article__category-group.is-card {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, auto);
+		min-inline-size: 0;
+	}
+
+	/* The renderer emits up to three links, then the count for any remaining terms. */
+	body.lf-theme .lf-topic-archive .is-card:has(> .m3-label--category-more) {
+		grid-template-columns: repeat(3, minmax(0, auto)) max-content;
+	}
+
+	body.lf-theme .lf-topic-archive .is-card .m3-label--category {
+		min-inline-size: 0;
+		padding-inline: 0.5em;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
+
 @media (max-width: 1024px) {
 	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-archive .lf-topic-archive__grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
