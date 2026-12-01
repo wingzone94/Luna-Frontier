@@ -231,26 +231,16 @@
     });
 
     viewport.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        pauseByUser();
-        goTo(index - 1);
+      const targets = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: total - 1 };
+      if (!Object.hasOwn(targets, event.key)) return;
+      event.preventDefault();
+      const target = targets[event.key];
+      if (clamp(target) !== index && slides[index].contains(document.activeElement)) {
+        // Keep keyboard navigation inside the carousel when the old slide becomes inert.
+        viewport.focus({ preventScroll: true });
       }
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        pauseByUser();
-        goTo(index + 1);
-      }
-      if (event.key === 'Home') {
-        event.preventDefault();
-        pauseByUser();
-        goTo(0);
-      }
-      if (event.key === 'End') {
-        event.preventDefault();
-        pauseByUser();
-        goTo(total - 1);
-      }
+      pauseByUser();
+      goTo(target);
     });
 
     root.addEventListener('focusin', (event) => {
