@@ -11,8 +11,13 @@ $lf_variant = in_array( $args['variant'] ?? '', array( 'news', 'latest', 'popula
 $lf_terms = function_exists( 'node_get_post_categories_for_display' ) ? node_get_post_categories_for_display( $lf_story->ID ) : get_the_category( $lf_story->ID );
 $lf_title = get_the_title( $lf_story );
 $lf_title = '' !== trim( $lf_title ) ? $lf_title : __( 'タイトルなし', 'node' );
-// Keep summaries plain text, including articles containing block markup.
-$lf_excerpt = wp_strip_all_tags( strip_shortcodes( get_the_excerpt( $lf_story ) ) );
+// Keep summaries plain text without WordPress core 55-word "[…]" truncation.
+$lf_excerpt = '';
+if ( 'popular' !== $lf_variant ) {
+	$lf_excerpt = function_exists( 'node_get_clean_excerpt' )
+		? node_get_clean_excerpt( $lf_story, 160 )
+		: wp_strip_all_tags( strip_shortcodes( get_the_excerpt( $lf_story ) ) );
+}
 $lf_category = $lf_terms ? node_render_category_label(
 	$lf_terms[0],
 	array(
