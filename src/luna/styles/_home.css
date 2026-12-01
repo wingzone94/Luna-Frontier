@@ -132,7 +132,7 @@ body.lf-theme .lf-home__category-form :is(select, button):focus-visible { outlin
 body.lf-theme .lf-home #latest { scroll-margin-top: 88px; }
 /* A short daily list should finish above the discovery panels on wide screens. */
 @media (min-width: 1001px) {
-	body.lf-theme .lf-home__columns:not(:has(.lf-home-story--latest:nth-child(4))) {
+	body.lf-theme .lf-home__columns:has(.lf-home__story-list > :last-child:nth-child(-n + 3)) {
 		grid-template-columns: minmax(0, 1fr);
 
 		> .lf-home__aside {
