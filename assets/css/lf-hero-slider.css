@@ -415,6 +415,8 @@
 
 .lf-hero-thumb__media {
 	display: block;
+	inline-size: 100%;
+	flex-shrink: 0;
 	overflow: hidden;
 	aspect-ratio: 16 / 10;
 	border-radius: 16px;
@@ -460,8 +462,7 @@
 
 @media (min-width: 768px) {
 	.lf-hero-thumb__label {
-		display: block;
-		overflow: visible;
+		min-block-size: 2.8em;
 	}
 
 	.lf-hero-slide__image {
