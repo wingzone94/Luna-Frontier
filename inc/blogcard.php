@@ -93,10 +93,27 @@ function node_blogcard_normalize_internal_url( string $url, string $canonical ):
 	if ( '' === $canonical ) {
 		return $url;
 	}
+	global $wp_rewrite;
 	$path = untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
 	$base = untrailingslashit( (string) wp_parse_url( $canonical, PHP_URL_PATH ) );
-	if ( $path !== $base && str_starts_with( $path, $base . '/' ) ) {
-		return $url;
+	if ( $wp_rewrite->using_permalinks() && str_starts_with( $path, $base . '/' ) ) {
+		$suffix = substr( $path, strlen( $base ) + 1 );
+		$comment_base = preg_quote( $wp_rewrite->comments_pagination_base, '~' );
+		$paging_base  = preg_quote( $wp_rewrite->pagination_base, '~' );
+		$is_endpoint  = preg_match( "~^(?:[1-9][0-9]*|{$comment_base}-[1-9][0-9]*|{$paging_base}/[1-9][0-9]*|embed|trackback|feed(?:/(?:rss2?|rdf|atom))?)$~D", $suffix );
+		// Preserve registered plugin endpoints when the path alone resolves to this post.
+		if ( ! $is_endpoint && $wp_rewrite->endpoints ) {
+			$path_only = preg_split( '/[?#]/', $url, 2 )[0];
+			$resolved  = url_to_postid( $path_only );
+			$is_endpoint = $resolved && $resolved === url_to_postid( $canonical );
+		}
+		if ( $is_endpoint ) {
+			$parts = explode( '?', explode( '#', $canonical, 2 )[0], 2 );
+			$canonical = user_trailingslashit( trailingslashit( $parts[0] ) . $suffix, 'single_paged' );
+			if ( isset( $parts[1] ) ) {
+				$canonical .= '?' . $parts[1];
+			}
+		}
 	}
 	$query  = (string) wp_parse_url( $url, PHP_URL_QUERY );
 	$target = node_merge_url_query( $canonical, $query, array(

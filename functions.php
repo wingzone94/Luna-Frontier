@@ -1349,7 +1349,7 @@ function node_redirect_spotlight_category_archive() {
 	}
 
 	$request_uri = (string) wp_unslash( $_SERVER['REQUEST_URI'] ?? '' );
-	node_send_local_redirect( node_404_redirect_preserve_query( node_get_spotlight_url(), $request_uri ), $request_uri );
+	node_send_local_redirect( node_404_redirect_preserve_query( node_custom_archive_base_url( 'spotlight' ), $request_uri ), $request_uri );
 }
 add_action( 'template_redirect', 'node_redirect_spotlight_category_archive' );
 
@@ -1414,7 +1414,8 @@ function node_404_redirect_preserve_query( string $target_url, string $request_u
 
 	global $wp;
 	// Incoming routing parameters must never change the redirect destination.
-	$reserved = array_merge( $wp->public_query_vars, $wp->private_query_vars, array( 'preview_nonce', 'preview_id', 'rest_route' ) );
+	$routing = $wp instanceof WP ? $wp : new WP();
+	$reserved = array_merge( $routing->public_query_vars, $routing->private_query_vars, array( 'preview_nonce', 'preview_id', 'rest_route' ) );
 	return node_merge_url_query( $target_url, $query_string, $reserved );
 }
 
@@ -1523,7 +1524,7 @@ function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_u
 				$term = get_category_by_slug( 'spotlight' );
 				$link = $term && 0 === (int) $term->parent ? get_category_link( $term ) : '';
 				if ( is_string( $link ) && $base_path === node_404_redirect_relative_path( $link ) ) {
-					return node_404_redirect_preserve_query( node_get_spotlight_url(), $request_uri );
+					return node_404_redirect_preserve_query( node_custom_archive_base_url( 'spotlight' ), $request_uri );
 				}
 			}
 			return node_404_redirect_preserve_query(

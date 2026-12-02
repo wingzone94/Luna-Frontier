@@ -115,17 +115,23 @@ function node_indexing_document_title_parts( array $parts ): array {
 }
 add_filter( 'document_title_parts', 'node_indexing_document_title_parts' );
 
+/** Archive routes have query forms on installations without pretty permalinks. */
+function node_custom_archive_base_url( string $archive ): string {
+	global $wp_rewrite;
+	if ( ! $wp_rewrite->using_permalinks() ) {
+		return add_query_arg( 'node_' . $archive, '1', home_url( '/' ) );
+	}
+	return 'spotlight' === $archive ? node_get_spotlight_url() : home_url( '/' . NODE_ALL_ARTICLES_SLUG . '/' );
+}
+
 /** Canonical listing URL built from the configured route, independent of the request query. */
 function node_indexing_listing_url(): string {
-	global $wp_rewrite;
 	$archive = node_current_custom_archive();
 	if ( $archive ) {
-		$base = 'spotlight' === $archive ? node_get_spotlight_url() : home_url( '/' . NODE_ALL_ARTICLES_SLUG . '/' );
-		if ( ! $wp_rewrite->using_permalinks() ) {
-			$base = add_query_arg( 'node_' . $archive, '1', home_url( '/' ) );
-		}
+		$base = node_custom_archive_base_url( $archive );
 	} elseif ( is_home() ) {
-		$base = 'page' === get_option( 'show_on_front' ) ? get_permalink( (int) get_option( 'page_for_posts' ) ) : home_url( '/' );
+		$posts_page = (int) get_option( 'page_for_posts' );
+		$base = $posts_page > 0 && get_queried_object_id() === $posts_page && 'page' === get_option( 'show_on_front' ) ? get_permalink( $posts_page ) : home_url( '/' );
 	} else {
 		return '';
 	}

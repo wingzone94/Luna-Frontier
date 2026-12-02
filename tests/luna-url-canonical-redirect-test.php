@@ -60,12 +60,72 @@ class Luna_URL_Canonical_Redirect_Test extends WP_UnitTestCase {
 		$this->assert_card_links( $url, node_blogcard_hydrate( node_pre_oembed_internal_result( null, $url, array() ) ) );
 	}
 
+	public function test_endpoint_cards_strip_preview_arguments_and_canonicalize_the_origin(): void {
+		$id = self::factory()->post->create( array( 'post_content' => 'one<!--nextpage-->two' ) );
+		$base = get_permalink( $id );
+		$args = '?p=' . $id . '&preview=true&preview_id=' . $id . '&preview_nonce=old&utm_source=a%26b#part';
+		foreach ( array( '2/', 'comment-page-2/', 'embed/' ) as $suffix ) {
+			$raw = set_url_scheme( $base, 'https' ) . $suffix . $args;
+			$expected = $base . $suffix . '?utm_source=a%26b#part';
+			$this->assert_card_links( $expected, node_render_blogcard( $raw ) );
+			$ogp = node_blogcard_internal_ogp( $raw );
+			unset( $ogp['post_id'], $ogp['canonical_url'] );
+			$this->assert_card_links( $expected, node_blogcard_hydrate( node_blogcard_defer( node_blogcard_markup( $ogp, $raw ) ) ) );
+		}
+		$this->assert_card_links( $base . '?utm_source=a%26b#part', node_render_blogcard( $base . 'obsolete/' . $args ) );
+		$this->set_permalink_structure( '' );
+		$this->assert_card_links( get_permalink( $id ) . '&utm_source=a%26b#part', node_render_blogcard( home_url( '/index.php' ) . $args ) );
+	}
+
+	public function test_unassigned_front_page_does_not_use_the_global_post_permalink(): void {
+		self::factory()->post->create();
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', 0 );
+		update_option( 'page_for_posts', 0 );
+		$this->go_to( home_url( '/' ) );
+		$this->assertTrue( is_home() );
+		$this->assertNotEmpty( $GLOBALS['post'] );
+		$html = $this->head();
+		$this->assertStringContainsString( 'rel="canonical" href="' . home_url( '/' ) . '"', $html );
+		$this->assertStringContainsString( 'property="og:url" content="' . home_url( '/' ) . '"', $html );
+	}
+
 	public function test_destination_query_and_fragment_win(): void {
 		$target = home_url( '/?p=123&source=original#part' );
 		$this->assertSame(
 			home_url( '/?p=123&source=original&utm_source=a%2Fb&utm_term=x+y&utm_term=z#part' ),
 			node_404_redirect_preserve_query( $target, '/obsolete/?p=1&page.id=3&%70%5B%5D=9&paged=99&source=other&utm_source=a%2Fb&utm_term=x+y&utm_term=z#ignored' )
 		);
+	}
+
+	public function test_plain_spotlight_redirect_and_cli_query_fallback(): void {
+		$this->set_permalink_structure( '' );
+		$base = node_custom_archive_base_url( 'spotlight' );
+		$this->assertSame( home_url( '/?node_spotlight=1' ), $base );
+		$wp = $GLOBALS['wp'];
+		try {
+			unset( $GLOBALS['wp'] );
+			$this->assertSame( $base . '&utm_source=x', node_404_redirect_preserve_query( $base, '/?cat=7&node_spotlight=0&utm_source=x' ) );
+		} finally {
+			$GLOBALS['wp'] = $wp;
+		}
+	}
+
+	public function test_meta_description_uses_the_queried_article(): void {
+		$id = self::factory()->post->create( array( 'post_excerpt' => 'Queried article description' ) );
+		$other = self::factory()->post->create( array( 'post_excerpt' => 'Secondary query excerpt' ) );
+		$this->go_to( get_permalink( $id ) );
+		$original = $GLOBALS['post'];
+		try {
+			$GLOBALS['post'] = get_post( $other );
+			ob_start();
+			node_seo_meta_description();
+			$meta = ob_get_clean();
+			$this->assertStringContainsString( 'Queried article description', $meta );
+			$this->assertStringNotContainsString( 'Secondary query excerpt', $meta );
+		} finally {
+			$GLOBALS['post'] = $original;
+		}
 	}
 
 	public function test_failed_or_unsupported_redirect_falls_through(): void {
@@ -189,6 +249,45 @@ class Luna_URL_Canonical_Redirect_Test extends WP_UnitTestCase {
 			$this->assertSame( 0, $calls );
 		} finally {
 			remove_filter( 'wp_redirect', $unexpected );
+		}
+	}
+
+	public function test_nested_provider_buffer_preserves_noindex_images_and_fallback_output(): void {
+		$this->go_to( home_url( '/' ) );
+		$level = ob_get_level();
+		$open_buffer = static function () {
+			echo '<meta name="robots" content="follow, NOINDEX">';
+			ob_start();
+			echo '<meta property="og:image" content="https://example.org/provider.jpg">';
+			echo '<meta name="twitter:image:src" content="https://example.org/social.jpg">';
+		};
+		add_filter( 'node_has_external_seo_plugin', '__return_true' );
+		add_action( 'wp_head', $open_buffer, 7 );
+		try {
+			$this->assertTrue( node_has_external_seo_plugin() );
+			ob_start();
+			node_indexing_render_canonical();
+			$this->assertSame( '', ob_get_clean() );
+			ob_start();
+			do_action( 'wp_head' );
+			// The provider, not Luna, owns this innermost buffer and flushes it later.
+			ob_end_flush();
+			\Node\SEO\Tools\Share\External_Head::close_observer();
+			$html = ob_get_clean();
+			$this->assertSame( $level, ob_get_level() );
+			$this->assertStringNotContainsString( 'rel="canonical"', $html );
+			$this->assertStringNotContainsString( 'property="og:image:', $html );
+			$this->assertStringNotContainsString( 'name="twitter:image:alt"', $html );
+			$this->assertSame( 1, substr_count( $html, 'property="og:image"' ) );
+			$this->assertSame( 1, substr_count( $html, 'name="twitter:image:src"' ) );
+			$this->assertSame( 1, substr_count( $html, 'property="og:url"' ) );
+			$this->assertSame( 1, substr_count( $html, '"@type":"WebSite"' ) );
+		} finally {
+			remove_action( 'wp_head', $open_buffer, 7 );
+			remove_filter( 'node_has_external_seo_plugin', '__return_true' );
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
 		}
 	}
 

@@ -79,7 +79,7 @@ final class Meta_Output {
 	}
 
 	public function inject_ogp_tags(): void {
-		$is_front_page = is_front_page() && ! get_query_var( 'node_all_articles' ) && ! get_query_var( 'node_spotlight' );
+		$is_front_page = ( is_front_page() || ( is_home() && ! get_option( 'page_on_front' ) && ! get_queried_object_id() ) ) && ! get_query_var( 'node_all_articles' ) && ! get_query_var( 'node_spotlight' );
 		if ( ! $is_front_page && ! is_singular( 'post' ) ) {
 			return;
 		}

@@ -27,7 +27,8 @@ function node_seo_json_ld() {
     $payloads = [];
 
     // Article applies to editorial posts. Pages and Library items have different semantics.
-    if ( is_singular( 'post' ) && ! apply_filters( 'node_seo_external_owns', false, 'Article' ) ) {
+    if ( is_singular() && ! is_singular( array( 'page', 'attachment', 'node_library' ) )
+        && is_post_type_viewable( get_post_type( get_queried_object_id() ) ) && ! apply_filters( 'node_seo_external_owns', false, 'Article' ) ) {
         $post_id   = get_queried_object_id();
         $canonical = wp_get_canonical_url( $post_id );
         if ( ! $canonical ) {
@@ -167,7 +168,7 @@ function node_seo_meta_description() {
         return;
     }
     if ( is_singular() ) {
-        $desc = get_the_excerpt();
+        $desc = get_the_excerpt( get_queried_object_id() );
 
         if ( is_singular( 'post' ) ) {
             $current_page = max( 1, (int) get_query_var( 'page' ) );
