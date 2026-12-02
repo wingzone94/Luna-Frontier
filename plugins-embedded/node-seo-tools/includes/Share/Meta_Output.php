@@ -26,7 +26,9 @@ final class Meta_Output {
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_featured_image_meta' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
+		External_Head::register();
 		add_action( 'wp_head', array( $this, 'inject_ogp_tags' ), 5 );
+		add_action( 'node_seo_fallback_head', array( $this, 'inject_ogp_tags' ) );
 	}
 
 	public function register_featured_image_meta(): void {
@@ -77,12 +79,40 @@ final class Meta_Output {
 	}
 
 	public function inject_ogp_tags(): void {
-		$is_front_page = is_front_page() && ! get_query_var( 'node_all_articles' ) && ! get_query_var( 'node_spotlight' );
+		$is_front_page = ( is_front_page() || ( is_home() && ! get_option( 'page_on_front' ) && ! get_queried_object_id() ) ) && ! get_query_var( 'node_all_articles' ) && ! get_query_var( 'node_spotlight' );
 		if ( ! $is_front_page && ! is_singular( 'post' ) ) {
 			return;
 		}
 
-		$post_id = get_the_ID();
+		$post_id = get_queried_object_id();
+		if ( is_preview() || is_feed() || is_404() || ( is_singular() && (
+			'publish' !== get_post_status( $post_id ) || '' !== get_post_field( 'post_password', $post_id, 'raw' )
+		) ) ) {
+			return;
+		}
+		$show_og      = ! apply_filters( 'node_seo_external_owns', false, 'og:url' );
+		$show_twitter = ! apply_filters( 'node_seo_external_owns', false, 'twitter:card' );
+		if ( ! $show_og && ! $show_twitter ) {
+			return;
+		}
+		if ( is_singular() ) {
+			$url = wp_get_canonical_url( $post_id );
+		} elseif ( function_exists( 'node_indexing_listing_url' ) ) {
+			$url = node_indexing_listing_url();
+		} else {
+			global $wp_rewrite;
+			$paged = (int) get_query_var( 'paged' );
+			$url   = home_url( '/' );
+			if ( $paged > 1 ) {
+				$prefix = $wp_rewrite->using_index_permalinks() ? $wp_rewrite->index . '/' : '';
+				$url = $wp_rewrite->using_permalinks()
+					? home_url( user_trailingslashit( '/' . $prefix . $wp_rewrite->pagination_base . '/' . $paged, 'paged' ) )
+					: add_query_arg( 'paged', $paged, $url );
+			}
+		}
+		if ( ! $url ) {
+			return;
+		}
 		// トップはヒーロースライダーと同じブランド画像を共有する。
 		$image   = $is_front_page
 			? array(
@@ -100,45 +130,50 @@ final class Meta_Output {
 		$title          = $is_front_page ? get_bloginfo( 'name' ) : get_the_title( $post_id );
 		$image_alt      = ! $is_front_page && has_post_thumbnail( $post_id ) ? $title : 'Luminous Core';
 		$desc           = $is_front_page ? wp_strip_all_tags( get_bloginfo( 'description' ) ) : $this->build_share_description( $post_id );
-		$url            = $is_front_page ? home_url( '/' ) : get_permalink( $post_id );
 		$twitter_site   = (string) apply_filters( 'node_seo_twitter_site', '@Luminous_Core_' );
 		$twitter_domain = wp_parse_url( home_url(), PHP_URL_HOST );
 		$card_type      = 'summary_large_image';
 
-		echo '<meta property="og:type" content="' . ( $is_front_page ? 'website' : 'article' ) . '" />' . "\n";
-		echo '<meta property="og:title" content="' . esc_attr( $title ) . '" />' . "\n";
-		if ( $desc ) {
-			echo '<meta property="og:description" content="' . esc_attr( $desc ) . '" />' . "\n";
-		}
-		echo '<meta property="og:url" content="' . esc_url( $url ) . '" />' . "\n";
-		echo '<meta property="og:site_name" content="' . esc_attr( get_bloginfo( 'name' ) ) . '" />' . "\n";
-		echo '<meta property="og:locale" content="ja_JP" />' . "\n";
+		$og = array(
+			'og:type'        => $is_front_page ? 'website' : 'article',
+			'og:title'       => $title,
+			'og:description' => $desc,
+			'og:url'         => esc_url_raw( apply_filters( 'node_seo_fallback_canonical_url', $url ) ),
+			'og:site_name'   => get_bloginfo( 'name' ),
+			'og:locale'      => 'ja_JP',
+		);
 		if ( ! $is_front_page ) {
-			echo '<meta property="article:published_time" content="' . esc_attr( get_the_date( 'c', $post_id ) ) . '" />' . "\n";
-			echo '<meta property="article:modified_time" content="' . esc_attr( get_the_modified_date( 'c', $post_id ) ) . '" />' . "\n";
+			$og['article:published_time'] = get_the_date( 'c', $post_id );
+			$og['article:modified_time']  = get_the_modified_date( 'c', $post_id );
 		}
-		echo '<meta property="og:image" content="' . esc_url( $ogp_url ) . '" />' . "\n";
+		$og['og:image'] = esc_url_raw( $ogp_url );
 		if ( str_starts_with( $ogp_url, 'https://' ) ) {
-			echo '<meta property="og:image:secure_url" content="' . esc_url( $ogp_url ) . '" />' . "\n";
+			$og['og:image:secure_url'] = $og['og:image'];
 		}
-		echo '<meta property="og:image:width" content="' . esc_attr( (string) $image['width'] ) . '" />' . "\n";
-		echo '<meta property="og:image:height" content="' . esc_attr( (string) $image['height'] ) . '" />' . "\n";
-		echo '<meta property="og:image:type" content="' . esc_attr( $image['type'] ) . '" />' . "\n";
-		echo '<meta property="og:image:alt" content="' . esc_attr( $image_alt ) . '" />' . "\n";
-		echo '<meta name="twitter:card" content="' . esc_attr( $card_type ) . '" />' . "\n";
-		if ( '' !== $twitter_site ) {
-			echo '<meta name="twitter:site" content="' . esc_attr( $twitter_site ) . '" />' . "\n";
+		$og['og:image:width']  = $image['width'];
+		$og['og:image:height'] = $image['height'];
+		$og['og:image:type']   = $image['type'];
+		$og['og:image:alt']    = $image_alt;
+
+		$twitter = array(
+			'twitter:card'        => $card_type,
+			'twitter:site'        => $twitter_site,
+			'twitter:domain'      => $twitter_domain,
+			'twitter:title'       => $title,
+			'twitter:description' => $desc,
+			'twitter:image'       => $og['og:image'],
+			'twitter:image:src'   => $og['og:image'],
+			'twitter:image:alt'   => $image_alt,
+		);
+		foreach ( array_merge( $show_og ? $og : array(), $show_twitter ? $twitter : array() ) as $key => $value ) {
+			// Some providers emit a partial group, for example og:title without og:url.
+			if ( '' === (string) $value || apply_filters( 'node_seo_external_owns', false, $key ) ) {
+				continue;
+			}
+			printf( '<meta %s="%s" content="%s" />' . "\n",
+				str_starts_with( $key, 'twitter:' ) ? 'name' : 'property', esc_attr( $key ), esc_attr( (string) $value )
+			);
 		}
-		if ( is_string( $twitter_domain ) && '' !== $twitter_domain ) {
-			echo '<meta name="twitter:domain" content="' . esc_attr( $twitter_domain ) . '" />' . "\n";
-		}
-		echo '<meta name="twitter:title" content="' . esc_attr( $title ) . '" />' . "\n";
-		if ( $desc ) {
-			echo '<meta name="twitter:description" content="' . esc_attr( $desc ) . '" />' . "\n";
-		}
-		echo '<meta name="twitter:image" content="' . esc_url( $ogp_url ) . '" />' . "\n";
-		echo '<meta name="twitter:image:src" content="' . esc_url( $ogp_url ) . '" />' . "\n";
-		echo '<meta name="twitter:image:alt" content="' . esc_attr( $image_alt ) . '" />' . "\n";
 	}
 
 	/**
