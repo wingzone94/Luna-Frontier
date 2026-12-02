@@ -81,9 +81,29 @@ function node_blogcard_internal_ogp( string $url, ?int $post_id = null ) {
 		'site_name'    => get_bloginfo( 'name' ),
 		'is_internal'  => true,
 		'favicon'      => get_site_icon_url( 32 ) ?: '',
+		'post_id'       => $post->ID,
+		'canonical_url' => $is_scheduled ? '' : (string) get_permalink( $post ),
 		'scheduled_id' => $is_scheduled ? $post->ID : 0,
 		'publish_at'   => $is_scheduled ? (int) get_post_timestamp( $post ) : 0,
 	);
+}
+
+/** Keep explicit endpoints (split content, comments, embeds) when replacing the base URL. */
+function node_blogcard_normalize_internal_url( string $url, string $canonical ): string {
+	if ( '' === $canonical ) {
+		return $url;
+	}
+	$path = untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+	$base = untrailingslashit( (string) wp_parse_url( $canonical, PHP_URL_PATH ) );
+	if ( $path !== $base && str_starts_with( $path, $base . '/' ) ) {
+		return $url;
+	}
+	$query  = (string) wp_parse_url( $url, PHP_URL_QUERY );
+	$target = node_merge_url_query( $canonical, $query, array(
+		'p', 'page_id', 'attachment_id', 'post_type', 'name', 'pagename', 'preview', 'preview_id', 'preview_nonce',
+	) );
+	$fragment = wp_parse_url( $url, PHP_URL_FRAGMENT );
+	return is_string( $fragment ) ? explode( '#', $target, 2 )[0] . '#' . $fragment : $target;
 }
 
 /**
@@ -550,6 +570,9 @@ function node_is_luminous_core_host( string $host ): bool {
  * @return string
  */
 function node_blogcard_markup( array $ogp, string $url ): string {
+	if ( ! empty( $ogp['canonical_url'] ) && ! empty( $ogp['is_internal'] ) ) {
+		$url = node_blogcard_normalize_internal_url( $url, $ogp['canonical_url'] );
+	}
 	$url = esc_url_raw( $url );
 	if ( empty( $url ) || empty( $ogp['title'] ) ) {
 		return '';
@@ -591,7 +614,7 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 	// <a> の中にインタラクティブ要素を入れ子にせずに独立してクリックできるようにする。
 	ob_start();
 	?>
-	<div class="m3-blogcard-wrap"<?php if ( $is_scheduled ) : ?> data-node-scheduled-post="<?php echo esc_attr( (string) $ogp['scheduled_id'] ); ?>"<?php endif; ?>>
+	<div class="m3-blogcard-wrap"<?php if ( $is_scheduled ) : ?> data-node-scheduled-post="<?php echo esc_attr( (string) $ogp['scheduled_id'] ); ?>"<?php elseif ( ! empty( $ogp['post_id'] ) ) : ?> data-node-blogcard-post="<?php echo esc_attr( (string) $ogp['post_id'] ); ?>"<?php endif; ?>>
 		<div class="m3-blogcard m3-reveal <?php echo esc_attr( $modifier ); ?>">
 			<div class="m3-blogcard__body">
 				<?php if ( ! empty( $ogp['image'] ) ) : ?>
@@ -1005,6 +1028,42 @@ function node_blogcard_defer( string $html ): string {
 	return '<div class="node-blogcard-slot" data-sig="' . esc_attr( $signature ) . '">' . $payload . '</div>';
 }
 
+/** Refresh signed slots in memory. Avoid rendering excerpts or persisting oEmbed metadata. */
+function node_blogcard_refresh_internal_slot( string $html ): string {
+	$tags = new WP_HTML_Tag_Processor( $html );
+	if ( ! $tags->next_tag( array( 'class_name' => 'm3-blogcard-wrap' ) ) ) {
+		return $html;
+	}
+	$post_id = (int) $tags->get_attribute( 'data-node-blogcard-post' );
+	if ( ! $tags->next_tag( array( 'class_name' => 'm3-blogcard--internal' ) )
+		|| ! $tags->next_tag( array( 'tag_name' => 'A', 'class_name' => 'm3-blogcard__overlay' ) ) ) {
+		return $html;
+	}
+	$url = (string) $tags->get_attribute( 'href' );
+	if ( ! node_is_internal_url( $url ) ) {
+		return '';
+	}
+	$post_id = $post_id ?: node_internal_url_to_postid( $url );
+	if ( ! $post_id ) {
+		return node_blogcard_internal_archive_ogp( $url ) ? $html : '';
+	}
+	$post = get_post( $post_id );
+	if ( ! $post || 'publish' !== $post->post_status || '' !== $post->post_password || ! is_post_type_viewable( $post->post_type ) ) {
+		return '';
+	}
+	$canonical = node_blogcard_normalize_internal_url( $url, (string) get_permalink( $post ) );
+	if ( $canonical === $url ) {
+		return $html;
+	}
+	$tags->set_attribute( 'href', $canonical );
+	while ( $tags->next_tag( 'BUTTON' ) ) {
+		if ( $tags->get_attribute( 'data-url' ) === $url ) {
+			$tags->set_attribute( 'data-url', $canonical );
+		}
+	}
+	return $tags->get_updated_html();
+}
+
 /**
  * wpautop 後にプレースホルダを実カード HTML へ復元する。
  *
@@ -1033,7 +1092,10 @@ function node_blogcard_hydrate( string $content ): string {
 				}
 				return node_render_blogcard( get_permalink( $post ) );
 			}
-			return false === $decoded ? '' : $decoded;
+			if ( false === $decoded ) {
+				return '';
+			}
+			return str_contains( $decoded, 'm3-blogcard--internal' ) ? node_blogcard_refresh_internal_slot( $decoded ) : $decoded;
 		},
 		$content
 	);

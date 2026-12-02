@@ -115,32 +115,78 @@ function node_indexing_document_title_parts( array $parts ): array {
 }
 add_filter( 'document_title_parts', 'node_indexing_document_title_parts' );
 
-/**
- * 独自リライト一覧ページに自己参照 canonical を出力する。
- *
- * 標準の rel_canonical() は is_singular() のみが対象なので、ここで補う。
- * ページ送りは各ページを自己参照にする（Google は rel=next/prev を見ないため、
- * 2ページ目以降を1ページ目に集約すると本文が正規化先に存在しない状態になる）。
- */
-function node_indexing_render_canonical(): void {
+/** Canonical listing URL built from the configured route, independent of the request query. */
+function node_indexing_listing_url(): string {
+	global $wp_rewrite;
 	$archive = node_current_custom_archive();
+	if ( $archive ) {
+		$base = 'spotlight' === $archive ? node_get_spotlight_url() : home_url( '/' . NODE_ALL_ARTICLES_SLUG . '/' );
+		if ( ! $wp_rewrite->using_permalinks() ) {
+			$base = add_query_arg( 'node_' . $archive, '1', home_url( '/' ) );
+		}
+	} elseif ( is_home() ) {
+		$base = 'page' === get_option( 'show_on_front' ) ? get_permalink( (int) get_option( 'page_for_posts' ) ) : home_url( '/' );
+	} else {
+		return '';
+	}
+	if ( ! $base ) {
+		return '';
+	}
+	$paged = (int) get_query_var( 'paged' );
+	if ( 'spotlight' === $archive && $paged > 1 ) {
+		// The spotlight catalog has no numbered rewrite rule.
+		return add_query_arg( 'paged', $paged, $base );
+	}
+	return node_listing_page_url( $base, $paged, $archive ? 'page' : '' );
+}
 
-	if ( '' === $archive ) {
+/** Number a known listing URL without inheriting query arguments from the current request. */
+function node_listing_page_url( string $base, int $paged, string $segment = '' ): string {
+	global $wp_rewrite;
+	if ( $paged < 2 ) {
+		return $base;
+	}
+	// Custom rewrite routes have their own registered "page" segment.
+	if ( ! $wp_rewrite->using_permalinks() || wp_parse_url( $base, PHP_URL_QUERY ) ) {
+		return add_query_arg( 'paged', $paged, $base );
+	}
+	$segment = '' !== $segment ? $segment : $wp_rewrite->pagination_base;
+	if ( $wp_rewrite->using_index_permalinks() && $base === home_url( '/' ) ) {
+		$base = home_url( '/' . $wp_rewrite->index );
+	}
+	return user_trailingslashit( trailingslashit( $base ) . $segment . '/' . $paged, 'paged' );
+}
+
+function node_indexing_render_canonical(): void {
+	if ( is_404() || is_search() || is_preview() || is_feed() || apply_filters( 'node_seo_external_owns', false, 'canonical' ) ) {
 		return;
 	}
-
-	$base = 'spotlight' === $archive
-		? node_get_spotlight_url()
-		: home_url( '/' . NODE_ALL_ARTICLES_SLUG . '/' );
-
-	$paged = (int) get_query_var( 'paged' );
-	if ( $paged > 1 ) {
-		$base = trailingslashit( $base ) . 'page/' . $paged . '/';
+	if ( is_singular() ) {
+		// A provider may remove core's callback while disabling its own canonical module.
+		$url = doing_action( 'node_seo_fallback_head' ) ? wp_get_canonical_url( get_queried_object_id() ) : '';
+	} else {
+		$url = node_indexing_listing_url();
 	}
-
-	printf( '<link rel="canonical" href="%s" />' . "\n", esc_url( $base ) );
+	if ( $url ) {
+		printf( '<link rel="canonical" href="%s" />' . "\n", esc_url( $url ) );
+	}
 }
 add_action( 'wp_head', 'node_indexing_render_canonical', 10 );
+add_action( 'node_seo_fallback_head', 'node_indexing_render_canonical' );
+
+// This module also ships with the standalone OGP plugin. Resolve it after plugins have loaded.
+add_action( 'after_setup_theme', static function () {
+	$class = \Node\SEO\Tools\Share\External_Head::class;
+	if ( ! class_exists( $class ) ) {
+		$file = __DIR__ . '/../plugins-embedded/node-seo-tools/includes/Share/External_Head.php';
+		if ( is_readable( $file ) ) {
+			require_once $file;
+		}
+	}
+	if ( class_exists( $class ) ) {
+		$class::register();
+	}
+} );
 
 /**
  * 索引に載せる価値の無いアーカイブを noindex にする。

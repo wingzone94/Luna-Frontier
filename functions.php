@@ -1273,6 +1273,28 @@ function node_custom_posts_per_page( $query ) {
 }
 add_action( 'pre_get_posts', 'node_custom_posts_per_page' );
 
+/** Theme redirects only apply to front-end reads. CLI callers may omit the method. */
+function node_can_redirect_request(): bool {
+	return in_array( strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ), array( 'GET', 'HEAD' ), true )
+		&& ! is_admin() && ! wp_doing_ajax() && ! is_feed()
+		&& ! ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+}
+
+/** Send a permanent redirect only to a different URL on this site's host. */
+function node_send_local_redirect( string $target, string $request_uri ): void {
+	$home = wp_parse_url( home_url( '/' ) );
+	$url  = wp_parse_url( $target );
+	if ( ! is_array( $url ) || ! in_array( $url['scheme'] ?? '', array( 'https', 'http' ), true )
+		|| strtolower( $url['host'] ?? '' ) !== strtolower( $home['host'] )
+		|| ( $url['port'] ?? null ) !== ( $home['port'] ?? null )
+		|| wp_make_link_relative( $target ) === $request_uri ) {
+		return;
+	}
+	if ( wp_safe_redirect( $target, 301 ) ) {
+		exit;
+	}
+}
+
 /**
  * -------------------------------------------------------
  * 13. 廃止した /headlines/ をニュースカテゴリへ301
@@ -1281,7 +1303,7 @@ add_action( 'pre_get_posts', 'node_custom_posts_per_page' );
  * ページ送り（/headlines/page/2/）も対応する。
  */
 function node_redirect_legacy_headlines_url() {
-	if ( ! is_404() ) {
+	if ( ! node_can_redirect_request() || ! is_404() ) {
 		return;
 	}
 
@@ -1294,11 +1316,10 @@ function node_redirect_legacy_headlines_url() {
 
 	$target = node_get_headlines_url();
 	if ( ! empty( $matches[1] ) && (int) $matches[1] > 1 ) {
-		$target = trailingslashit( $target ) . 'page/' . (int) $matches[1] . '/';
+		$target = node_listing_page_url( $target, (int) $matches[1] );
 	}
 
-	wp_safe_redirect( node_404_redirect_preserve_query( $target, $request_uri ), 301 );
-	exit;
+	node_send_local_redirect( node_404_redirect_preserve_query( $target, $request_uri ), $request_uri );
 }
 add_action( 'template_redirect', 'node_redirect_legacy_headlines_url', 0 );
 
@@ -1319,12 +1340,16 @@ add_action( 'pre_get_posts', 'node_spotlight_pre_get_posts' );
  * 旧カテゴリアーカイブ /category/spotlight/ を専用URLへ統合する。
  */
 function node_redirect_spotlight_category_archive() {
-	if ( ! is_category( 'spotlight' ) ) {
+	if ( ! node_can_redirect_request() || ! is_category() || get_query_var( 'node_spotlight' ) ) {
+		return;
+	}
+	$term = get_queried_object();
+	if ( ! $term instanceof WP_Term || 0 !== (int) $term->parent || 'spotlight' !== $term->slug ) {
 		return;
 	}
 
-	wp_safe_redirect( node_get_spotlight_url(), 301 );
-	exit;
+	$request_uri = (string) wp_unslash( $_SERVER['REQUEST_URI'] ?? '' );
+	node_send_local_redirect( node_404_redirect_preserve_query( node_get_spotlight_url(), $request_uri ), $request_uri );
 }
 add_action( 'template_redirect', 'node_redirect_spotlight_category_archive' );
 
@@ -1348,6 +1373,34 @@ function node_404_redirect_relative_path( string $request_uri ): string {
 }
 
 /**
+ * Append original query pairs without decoding values or collapsing repeated tracking keys.
+ * Destination keys and excluded PHP query keys always win, including array forms.
+ */
+function node_merge_url_query( string $target, string $query, array $excluded ): string {
+	if ( '' === $query ) {
+		return $target;
+	}
+	wp_parse_str( (string) wp_parse_url( $target, PHP_URL_QUERY ), $existing );
+	$blocked = array_fill_keys( array_merge( array_keys( $existing ), $excluded ), true );
+	$pairs   = array();
+	foreach ( explode( '&', $query ) as $pair ) {
+		$key = urldecode( explode( '=', $pair, 2 )[0] );
+		$key = substr( $key, 0, strcspn( $key, "[\0" ) );
+		$key = strtr( ltrim( $key, ' ' ), '. ', '__' );
+		if ( '' !== $key && ! isset( $blocked[ $key ] ) ) {
+			$pairs[] = $pair;
+		}
+	}
+	if ( ! $pairs ) {
+		return $target;
+	}
+	$parts = explode( '#', $target, 2 );
+	$base  = rtrim( $parts[0], '?&' );
+	return $base . ( str_contains( $base, '?' ) ? '&' : '?' ) . implode( '&', $pairs )
+		. ( isset( $parts[1] ) ? '#' . $parts[1] : '' );
+}
+
+/**
  * リダイレクト先へ元リクエストのクエリ文字列を引き継ぐ。
  */
 function node_404_redirect_preserve_query( string $target_url, string $request_uri ): string {
@@ -1359,7 +1412,10 @@ function node_404_redirect_preserve_query( string $target_url, string $request_u
 			: '';
 	}
 
-	return '' === $query_string ? $target_url : $target_url . '?' . $query_string;
+	global $wp;
+	// Incoming routing parameters must never change the redirect destination.
+	$reserved = array_merge( $wp->public_query_vars, $wp->private_query_vars, array( 'preview_nonce', 'preview_id', 'rest_route' ) );
+	return node_merge_url_query( $target_url, $query_string, $reserved );
 }
 
 /**
@@ -1463,6 +1519,13 @@ function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_u
 		$max_page   = (int) ceil( (int) $base_query->found_posts / $per_page );
 
 		if ( $max_page > 0 && $requested_page > $max_page ) {
+			if ( 'spotlight' === $wp_query->get( 'category_name' ) ) {
+				$term = get_category_by_slug( 'spotlight' );
+				$link = $term && 0 === (int) $term->parent ? get_category_link( $term ) : '';
+				if ( is_string( $link ) && $base_path === node_404_redirect_relative_path( $link ) ) {
+					return node_404_redirect_preserve_query( node_get_spotlight_url(), $request_uri );
+				}
+			}
 			return node_404_redirect_preserve_query(
 				node_404_redirect_page_url( $base_path, $max_page ),
 				$request_uri
@@ -1503,7 +1566,7 @@ function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_u
  * 404時だけ正規URLへ301リダイレクトする薄いフック。
  */
 function node_handle_404_redirect(): void {
-	if ( ! is_404() ) {
+	if ( ! node_can_redirect_request() || ! is_404() ) {
 		return;
 	}
 
@@ -1520,8 +1583,7 @@ function node_handle_404_redirect(): void {
 		return;
 	}
 
-	wp_safe_redirect( $target_url, 301 );
-	exit;
+	node_send_local_redirect( $target_url, $request_uri );
 }
 add_action( 'template_redirect', 'node_handle_404_redirect', 1 );
 

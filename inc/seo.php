@@ -10,20 +10,34 @@ declare(strict_types=1);
  * @package Node
  */
 
-/**
- * 1. 構造化データ (JSON-LD) の出力
- */
+/** Metadata from restricted content must not enter the public head, including with a password cookie. */
+function node_seo_is_private_view(): bool {
+    if ( is_preview() ) {
+        return true;
+    }
+    $post = get_queried_object();
+    return is_singular() && ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || '' !== $post->post_password );
+}
+
+/** Article and WebSite structured data for eligible public views. */
 function node_seo_json_ld() {
+    if ( node_seo_is_private_view() || is_feed() || is_404() ) {
+        return;
+    }
     $payloads = [];
 
-    // 1. Article Schema (Singular only, excluding node_library which outputs its own Product JSON-LD)
-    if ( is_singular() && ! is_singular( 'node_library' ) ) {
-        $post_id   = get_the_ID();
+    // Article applies to editorial posts. Pages and Library items have different semantics.
+    if ( is_singular( 'post' ) && ! apply_filters( 'node_seo_external_owns', false, 'Article' ) ) {
+        $post_id   = get_queried_object_id();
+        $canonical = wp_get_canonical_url( $post_id );
+        if ( ! $canonical ) {
+            return;
+        }
         $author_id = get_post_field( 'post_author', $post_id );
         $site_icon = get_site_icon_url();
         $image_url = get_the_post_thumbnail_url( $post_id, 'large' ) ?: $site_icon;
-        $headline  = html_entity_decode( (string) get_the_title(), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-        $excerpt   = trim( html_entity_decode( wp_strip_all_tags( (string) wp_trim_words( get_the_excerpt(), 160 ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+        $headline  = html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $excerpt   = trim( html_entity_decode( wp_strip_all_tags( (string) wp_trim_words( get_the_excerpt( $post_id ), 160 ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 
         $publisher = [
             '@type' => 'Organization',
@@ -41,11 +55,11 @@ function node_seo_json_ld() {
             '@type'            => 'Article',
             'mainEntityOfPage' => [
                 '@type' => 'WebPage',
-                '@id'   => wp_get_canonical_url( $post_id ) ?: get_permalink( $post_id ),
+                '@id'   => apply_filters( 'node_seo_fallback_canonical_url', $canonical ),
             ],
             'headline'      => $headline,
-            'datePublished' => get_the_date( 'c' ),
-            'dateModified'  => get_the_modified_date( 'c' ),
+            'datePublished' => get_the_date( 'c', $post_id ),
+            'dateModified'  => get_the_modified_date( 'c', $post_id ),
             'author'        => [
                 '@type' => 'Person',
                 'name'  => get_the_author_meta( 'display_name', $author_id ),
@@ -65,7 +79,7 @@ function node_seo_json_ld() {
     }
 
     // 2. WebSite Schema (Home page only)
-    if ( is_front_page() || is_home() ) {
+    if ( is_front_page() && ! is_paged() && (int) get_query_var( 'page' ) <= 1 && '' === node_current_custom_archive() && ! apply_filters( 'node_seo_external_owns', false, 'WebSite' ) ) {
         $payloads[] = [
             '@context' => 'https://schema.org',
             '@type'    => 'WebSite',
@@ -96,6 +110,7 @@ function node_seo_json_ld() {
     }
 }
 add_action( 'wp_head', 'node_seo_json_ld' );
+add_action( 'node_seo_fallback_head', 'node_seo_json_ld' );
 
 /**
  * OpenSearch description document support.
@@ -148,6 +163,9 @@ add_action( 'template_redirect', 'node_maybe_render_opensearch_description', 0 )
  * 2. 標準メタディスクリプションの出力
  */
 function node_seo_meta_description() {
+    if ( apply_filters( 'node_seo_external_owns', false, 'description' ) || node_seo_is_private_view() ) {
+        return;
+    }
     if ( is_singular() ) {
         $desc = get_the_excerpt();
 
@@ -188,6 +206,7 @@ function node_seo_meta_description() {
     }
 }
 add_action( 'wp_head', 'node_seo_meta_description', 1 );
+add_action( 'node_seo_fallback_head', 'node_seo_meta_description' );
 
 /**
  * 3. パンくずリスト生成関数
