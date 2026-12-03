@@ -34,13 +34,13 @@ body.lf-theme .m3-header #m3-advanced-search-trigger { flex-shrink: 0; order: -1
 /* Match the parent's components layer: layered !important beats unlayered CSS. */
 @layer components {
 	body.lf-theme .m3-header :is(#m3-search-submit, #search-toggle) {
-		background: #FF9900 !important;
+		background: var(--lf-brand-action-fill, #b84b00) !important;
 		box-shadow: 0 2px 6px rgb(0 0 0 / 22%) !important;
 		color: #fff !important;
 		border-radius: 50%;
 	}
 	body.lf-theme .m3-header :is(#m3-search-submit, #search-toggle):hover {
-		background: #FF9900 !important;
+		background: var(--lf-brand-action-fill, #b84b00) !important;
 	}
 }
 body.lf-theme .m3-header:not(.search-is-active) #m3-advanced-search-trigger { display: none; }

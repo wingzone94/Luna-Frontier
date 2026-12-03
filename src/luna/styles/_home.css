@@ -190,13 +190,27 @@ body.lf-theme .lf-home__calendar table { width: 100%; table-layout: fixed; borde
 body.lf-theme .lf-home__calendar caption { padding: 0; height: 0; overflow: hidden; font-size: 0; }
 body.lf-theme .lf-home__calendar :is(th, td) { height: 40px; padding: 0; text-align: center; border: 0; background: transparent; }
 body.lf-theme .lf-home__calendar th { color: var(--lf-home-muted); font-size: 12px; font-weight: 500; }
-body.lf-theme .lf-home__calendar td a { display: grid; place-items: center; width: 36px; height: 36px; margin: auto; border-radius: 50%; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-body.lf-theme .lf-home__calendar #today { border-radius: 50%; outline: 1px solid var(--lf-home-accent); outline-offset: -4px; font-weight: 700; color: var(--lf-home-accent); }
+body.lf-theme .lf-home__calendar td a { display: grid; place-items: center; width: min(36px, 100%); aspect-ratio: 1; margin: auto; border-radius: 50%; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+body.lf-theme .lf-home__calendar #today { position: relative; font-weight: 700; color: var(--lf-home-accent); }
+body.lf-theme .lf-home__calendar #today a { box-shadow: inset 0 0 0 1px currentColor; }
+body.lf-theme .lf-home__calendar #today:not(:has(a))::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: min(36px, 100%);
+	aspect-ratio: 1;
+	box-sizing: border-box;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	pointer-events: none;
+}
 body.lf-theme .lf-home__calendar .wp-calendar-nav { display: flex; justify-content: space-between; font-size: 13px; color: var(--lf-home-accent); }
 body.lf-theme .lf-home__calendar .wp-calendar-nav a { display: inline-flex; align-items: center; min-height: 48px; padding-inline: 8px; border-radius: var(--lf-shape-full); }
 body.lf-theme .lf-home__calendar .wp-calendar-nav a:hover { background: var(--md-sys-color-secondary-container); }
-body.lf-theme .lf-home__calendar td:not(.pad):hover { border-radius: 50%; background: var(--md-sys-color-secondary-container); }
 body.lf-theme .lf-home__calendar td a:is(:hover, :focus-visible) { background: var(--lf-home-badge); color: #fff; }
+body.lf-theme .lf-home__calendar td a:focus-visible { outline: 2px solid var(--lf-home-accent); outline-offset: 1px; }
 body.lf-theme .lf-home__calendar-controls select:hover { background: var(--md-sys-color-secondary-container); }
 body.lf-theme .lf-home__calendar-form.is-enhanced button { display: none; }
 body.lf-theme .lf-home__calendar[aria-busy="true"] table { opacity: .5; }

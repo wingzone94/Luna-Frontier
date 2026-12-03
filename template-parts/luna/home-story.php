@@ -35,8 +35,14 @@ $lf_category = $lf_terms ? node_render_category_label(
 				<?php
 				$lf_thumb_id   = (int) get_post_thumbnail_id( $lf_story );
 				$lf_saved_alt  = $lf_thumb_id ? trim( (string) get_post_meta( $lf_thumb_id, '_wp_attachment_image_alt', true ) ) : '';
+				// The heading already names the link. Keep only separately authored, distinct alt text.
+				$lf_normalize_label = static function ( string $label ): string {
+					$label = html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+					return trim( preg_replace( '/\s+/u', ' ', $label ) ?? $label );
+				};
+				$lf_alt        = $lf_normalize_label( $lf_saved_alt );
 				$lf_image_attr = array(
-					'alt'     => esc_attr( '' !== $lf_saved_alt ? $lf_saved_alt : $lf_title ),
+					'alt'     => $lf_alt === $lf_normalize_label( $lf_title ) ? '' : $lf_alt,
 					'loading' => 'news' === $lf_variant ? 'eager' : 'lazy',
 					'sizes'   => 'news' === $lf_variant
 						? node_get_home_news_image_sizes()
