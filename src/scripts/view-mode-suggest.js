@@ -1,25 +1,18 @@
-import { storage } from '../storage';
+import { storage } from '../storage.js';
 import {
     getDeviceSignals,
     isPhoneLikeDevice,
     isRealDesktopHoverDevice,
+    isTabletIdentitySignals,
     isTabletLikeDevice,
-} from './device-mode';
+} from './device-mode.js';
 import {
     VIEW_SUGGEST_DISMISS_MS,
     isViewSuggestDismissed,
     shouldSuggestViewMode,
-} from './view-mode-suggest-logic';
+} from './view-mode-suggest-logic.js';
 
 export const VIEW_SUGGEST_DISMISS_KEY = 'view-mode-suggest-dismiss';
-
-function isTabletIdentity(signals) {
-    const { ua, platform, maxTouchPoints } = signals;
-    return /iPad/i.test(ua)
-        || (platform === 'MacIntel' && maxTouchPoints > 1)
-        || (/Android/i.test(ua) && !/Mobile/i.test(ua))
-        || /Tablet|Silk|Kindle|PlayBook/i.test(ua);
-}
 
 function readSuggestContext() {
     const signals = getDeviceSignals();
@@ -28,11 +21,11 @@ function readSuggestContext() {
     return {
         saved,
         serverTablet: document.documentElement.dataset.deviceClass === 'tablet',
-        phoneLike: isPhoneLikeDevice(),
-        tabletLike: isTabletLikeDevice(),
-        tabletIdentity: isTabletIdentity(signals),
+        phoneLike: isPhoneLikeDevice(signals),
+        tabletLike: isTabletLikeDevice(signals),
+        tabletIdentity: isTabletIdentitySignals(signals),
         hasHoverMouse: signals.hasHoverMouse,
-        realDesktop: isRealDesktopHoverDevice(),
+        realDesktop: isRealDesktopHoverDevice(signals),
     };
 }
 

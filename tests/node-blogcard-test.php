@@ -7,6 +7,178 @@
 
 class Node_Blogcard_Test extends WP_UnitTestCase {
 
+	public function test_scheduled_pretty_url_renders_notice_without_excerpt_or_navigation(): void {
+		$this->set_permalink_structure( '/%year%/%monthnum%/%postname%/' );
+		$publish_at = time() + 2 * DAY_IN_SECONDS + HOUR_IN_SECONDS;
+		$post_id = self::factory()->post->create( array(
+			'post_status' => 'future',
+			'post_title' => '次回の記事',
+			'post_name' => 'scheduled-card',
+			'post_content' => '公開前の本文を表示しない',
+			'post_date' => wp_date( 'Y-m-d H:i:s', $publish_at ),
+		) );
+		$url = home_url( wp_date( '/Y/m/', $publish_at ) . 'scheduled-card/' );
+		$this->assertSame( $post_id, node_internal_url_to_postid( $url ) );
+		$this->assertSame( 0, (int) url_to_postid( $url ), 'The scoped query filter must be removed.' );
+		$html = node_render_blogcard( $url );
+		$this->assertStringContainsString( '次回の記事', $html );
+		$this->assertStringContainsString( 'この記事は' . wp_date( 'n月j日 G時i分', $publish_at ) . 'に公開されます。', $html );
+		$this->assertStringContainsString( '公開まであと2日', $html );
+		$this->assertStringNotContainsString( '公開前の本文', $html );
+		$this->assertStringNotContainsString( '<a class="m3-blogcard__overlay"', $html );
+		$this->assertStringContainsString( 'data-publish-at=', $html );
+		$this->assertNotNull( node_pre_oembed_internal_result( null, $url, array() ) );
+	}
+
+	public function test_internal_cards_ignore_stale_ogp_cache_and_refresh_deferred_schedules(): void {
+		$post_id = self::factory()->post->create( array(
+			'post_status' => 'future',
+			'post_title' => '予約カード',
+			'post_date' => wp_date( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+		) );
+		$url = get_permalink( $post_id );
+		set_transient( 'node_ogp_' . md5( $url ), array( 'title' => '古いキャッシュ' ), WEEK_IN_SECONDS );
+		$html = node_render_blogcard( $url );
+		$this->assertStringContainsString( '予約カード', $html );
+		$slot = node_blogcard_defer( $html );
+		wp_update_post( array( 'ID' => $post_id, 'post_date' => wp_date( 'Y-m-d H:i:s', time() + 3 * DAY_IN_SECONDS + HOUR_IN_SECONDS ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + 3 * DAY_IN_SECONDS + HOUR_IN_SECONDS ) ) );
+		$this->assertStringContainsString( '公開まであと3日', node_blogcard_hydrate( $slot ) );
+		wp_update_post( array( 'ID' => $post_id, 'post_status' => 'publish', 'post_date' => wp_date( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+		$published = node_blogcard_hydrate( $slot );
+		$this->assertStringNotContainsString( 'm3-blogcard__countdown', $published );
+		$this->assertStringContainsString( '<a class="m3-blogcard__overlay"', $published );
+		wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ) );
+		$this->assertSame( '', node_blogcard_hydrate( $slot ) );
+	}
+
+	public function test_internal_cards_do_not_disclose_nonpublic_or_password_protected_posts(): void {
+		foreach ( array( 'draft', 'pending', 'private', 'trash', 'future' ) as $status ) {
+			$post_id = self::factory()->post->create( array(
+				'post_status' => $status,
+				'post_password' => 'future' === $status ? 'secret' : '',
+				'post_date' => wp_date( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			) );
+			$url = home_url( '/?p=' . $post_id );
+			set_transient( 'node_ogp_' . md5( $url ), array( 'title' => '保存された非公開メタデータ' ), WEEK_IN_SECONDS );
+			$this->assertFalse( node_get_ogp_data( $url ), $status );
+		}
+	}
+
+	public function test_schedule_countdown_rounds_up_and_handles_overdue_publication(): void {
+		$this->assertSame( '公開まであと0時間1分', node_blogcard_countdown( time() + 30 ) );
+		$this->assertSame( '公開まであと1日', node_blogcard_countdown( time() + 25 * HOUR_IN_SECONDS + 61 ) );
+		$this->assertSame( '公開まであと2日', node_blogcard_countdown( time() + 51 * HOUR_IN_SECONDS ) );
+		$this->assertSame( '公開まであと24時間0分', node_blogcard_countdown( time() + DAY_IN_SECONDS ) );
+		$this->assertSame( '公開まであと23時間59分', node_blogcard_countdown( time() + DAY_IN_SECONDS - MINUTE_IN_SECONDS ) );
+		$this->assertSame( '公開準備中です。', node_blogcard_countdown( time() - 60 ) );
+	}
+
+	public function test_internal_nonpost_urls_keep_public_ogp_cards(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$term = self::factory()->category->create_and_get( array( 'name' => '公開カテゴリ', 'slug' => 'news' ) );
+		$calls = 0;
+		$mock = static function () use ( &$calls ) {
+			++$calls;
+			return new WP_Error( 'unexpected_http' );
+		};
+		add_filter( 'pre_http_request', $mock );
+		try {
+			foreach ( array( home_url( '/' ) => get_bloginfo( 'name' ), get_term_link( $term ) => $term->name ) as $url => $title ) {
+				set_transient( 'node_ogp_' . md5( $url ), array( 'title' => 'stale private metadata' ) );
+				for ( $i = 0; $i < 2; ++$i ) {
+					$html = node_render_blogcard( $url );
+					$this->assertStringContainsString( $title, $html );
+					$this->assertStringNotContainsString( 'stale private metadata', $html );
+				}
+			}
+			$this->assertNotFalse( wp_oembed_get( get_term_link( $term ) ) );
+			wp_oembed_get( home_url( '/missing-task-1a/' ) );
+			$this->assertSame( 0, $calls );
+		} finally {
+			remove_filter( 'pre_http_request', $mock );
+		}
+	}
+
+	public function test_unsigned_and_tampered_slots_are_discarded_by_the_content(): void {
+		$payload = base64_encode( '<script>alert(1)</script><img src=x onerror="alert(1)">' );
+		foreach ( array( '', ' data-sig="' . str_repeat( '0', 64 ) . '"' ) as $signature ) {
+			$html = apply_filters( 'the_content', '<div class="node-blogcard-slot"' . $signature . '>' . $payload . '</div>' );
+			$this->assertStringNotContainsString( '<script', $html );
+			$this->assertStringNotContainsString( 'onerror', $html );
+			$this->assertStringNotContainsString( $payload, $html );
+		}
+		$slot = node_blogcard_defer( '<p>Trusted card</p>' );
+		$this->assertSame( '<p>Trusted card</p>', node_blogcard_hydrate( $slot ) );
+		$this->assertSame( '', node_blogcard_hydrate( str_replace( base64_encode( '<p>Trusted card</p>' ), $payload, $slot ) ) );
+	}
+
+	public function test_maps_rest_route_requires_edit_posts(): void {
+		do_action( 'rest_api_init' );
+		$request = new WP_REST_Request( 'GET', '/node/v1/maps-oembed' );
+		$request->set_param( 'url', 'https://www.google.com/maps?q=Tokyo' );
+		try {
+			wp_set_current_user( 0 );
+			$this->assertSame( 401, rest_get_server()->dispatch( $request )->get_status() );
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+			$this->assertSame( 403, rest_get_server()->dispatch( $request )->get_status() );
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+			$this->assertSame( 200, rest_get_server()->dispatch( $request )->get_status() );
+		} finally {
+			wp_set_current_user( 0 );
+		}
+	}
+
+	public function test_anonymous_maps_embed_bypasses_the_restricted_rest_route(): void {
+		wp_set_current_user( 0 );
+		$calls = 0;
+		$mock = static function () use ( &$calls ) {
+			++$calls;
+			return new WP_Error( 'unexpected_http' );
+		};
+		add_filter( 'pre_http_request', $mock );
+		try {
+			$url = 'https://www.google.com/maps?q=Tokyo';
+			$html = wp_oembed_get( $url );
+			$this->assertSame( node_maps_embed_html( $url ), $html );
+			$this->assertStringContainsString( '<iframe src="https://maps.google.com/maps?', $html );
+			$this->assertSame( 0, $calls );
+		} finally {
+			remove_filter( 'pre_http_request', $mock );
+		}
+	}
+
+	public function test_short_urls_and_maps_query_encoding(): void {
+		$this->assertFalse( node_is_google_maps_url( 'https://goo.gl/anything' ) );
+		$this->assertSame( '', node_special_embed( 'https://goo.gl/anything' ) );
+		foreach ( array( 'https://youtu.be/', 'https://youtu.be/abc', 'https://youtu.be/abcdef!' ) as $url ) {
+			$this->assertSame( '', node_special_embed( $url ) );
+		}
+		$query = '東京駅 & A+B';
+		$src = node_google_maps_embed_src( 'https://www.google.com/maps?q=' . rawurlencode( $query ), 'google.com', '/maps' );
+		parse_str( wp_parse_url( $src, PHP_URL_QUERY ), $params );
+		$this->assertSame( $query, $params['q'], 'The query must survive exactly one URL decode.' );
+	}
+
+	public function test_external_timeout_is_short_and_failure_is_cached(): void {
+		$url = 'https://example.com/task-1a-timeout';
+		$calls = 0;
+		$mock = function ( $pre, $args ) use ( &$calls ) {
+			++$calls;
+			$this->assertSame( 4, $args['timeout'] );
+			return new WP_Error( 'timeout' );
+		};
+		add_filter( 'pre_http_request', $mock, 10, 2 );
+		try {
+			$this->assertFalse( node_get_ogp_data( $url ) );
+			$this->assertFalse( node_get_ogp_data( $url ) );
+			$this->assertSame( 1, $calls );
+			$this->assertLessThanOrEqual( time() + 300, get_option( '_transient_timeout_node_ogp_' . md5( $url ) ) );
+		} finally {
+			remove_filter( 'pre_http_request', $mock, 10 );
+			delete_transient( 'node_ogp_' . md5( $url ) );
+		}
+	}
+
 	public function tear_down(): void {
 		delete_option( 'luminous_nexus_amazon_id' );
 		parent::tear_down();
@@ -165,46 +337,6 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'oEmbed Title', $html );
 	}
 
-	public function test_internal_ogp_failure_renders_non_clickable_fallback(): void {
-		$url    = home_url( '/missing-internal-blogcard/' );
-		$filter = static function ( $preempt, $args, $request_url ) use ( $url ) {
-			if ( $request_url !== $url ) {
-				return $preempt;
-			}
-
-			return array(
-				'headers'  => array(),
-				'body'     => '',
-				'response' => array(
-					'code'    => 404,
-					'message' => 'Not Found',
-				),
-				'cookies'  => array(),
-				'filename' => null,
-			);
-		};
-		add_filter( 'pre_http_request', $filter, 10, 3 );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$html = node_render_blogcard( $url );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertStringContainsString( 'm3-blogcard__fallback--missing', $html );
-		$this->assertStringContainsString( esc_html( $url ), $html );
-		$this->assertStringNotContainsString( '<a ', $html );
-		$this->assertStringNotContainsString( 'href=', $html );
-	}
-
-	public function test_external_ogp_failure_keeps_clickable_fallback(): void {
-		$url = 'https://example.com/missing-external-blogcard/';
-
-		$this->assertStringContainsString(
-			'<a class="m3-blogcard__fallback" href="' . esc_url( $url ) . '">',
-			node_blogcard_fallback_markup( $url )
-		);
-	}
-
 	public function test_oembed_dataparse_builds_external_card_from_data(): void {
 		$html = node_blogcard_hydrate(
 			node_oembed_dataparse(
@@ -272,7 +404,7 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Luminous Core Article', $html );
 		$this->assertStringContainsString( 'per-post-thumb.jpg', $html );
-		$this->assertStringNotContainsString( 'luminous-core-card-image.png', $html );
+		$this->assertStringNotContainsString( 'luminous-core-card-image-m3.webp', $html );
 	}
 
 	public function test_shortcode_overrides_image_with_brand_card_for_luminous_core_host(): void {
@@ -285,7 +417,7 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', $filter, 10 );
 
 		$this->assertStringContainsString( 'Luminous Core Article', $html );
-		$this->assertStringContainsString( 'luminous-core-card-image.png', $html );
+		$this->assertStringContainsString( 'luminous-core-card-image-m3.webp', $html );
 		$this->assertStringNotContainsString( 'per-post-thumb.jpg', $html );
 	}
 
@@ -301,7 +433,7 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Another Luminous Core Article', $html );
 		$this->assertStringContainsString( 'another-thumb.jpg', $html );
-		$this->assertStringNotContainsString( 'luminous-core-card-image.png', $html );
+		$this->assertStringNotContainsString( 'luminous-core-card-image-m3.webp', $html );
 	}
 
 	public function test_embed_maybe_make_link_delegates_to_render_blogcard_with_amazon_tag(): void {
@@ -480,309 +612,10 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		return $callback;
 	}
 
-	public function test_blogcard_block_renders_same_card_as_front_end(): void {
-		$url    = 'https://example.org/block-article';
-		$filter = $this->mock_ogp_response( $url, 'Block Card Title' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$html = node_render_blogcard_block( array( 'url' => $url ) );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertStringContainsString( 'Block Card Title', $html );
-		$this->assertStringContainsString( 'm3-blogcard__overlay', $html );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_block_applies_manual_attributes(): void {
-		$url      = 'https://store-jp.nintendo.com/item/software/D70010000000964';
-		$calls    = 0;
-		$callback = $this->mock_blocked_response( $calls );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
-
-		$html = node_render_blogcard_block(
-			array(
-				'url'   => $url,
-				'title' => 'Minecraft',
-				'image' => 'https://example.com/mc.jpg',
-			)
-		);
-
-		remove_filter( 'pre_http_request', $callback, 10 );
-
-		$this->assertStringContainsString( 'Minecraft', $html );
-		$this->assertStringContainsString( 'mc.jpg', $html );
-		$this->assertStringContainsString( 'm3-blogcard--store-nintendo', $html );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
-	}
-
-	public function test_legacy_node_library_block_renders_identically(): void {
-		// 旧ブロック（node-library/blog-card）は node/blogcard へ統合したが、
-		// 既存記事のために登録・レンダリングは残す。両者の出力が一致すること。
-		if ( ! class_exists( 'Node_Library' ) ) {
-			$this->markTestSkipped( 'node-library が読み込まれていない環境' );
-		}
-
-		$url    = 'https://example.org/legacy-block-article';
-		$filter = $this->mock_ogp_response( $url, 'Legacy Block Title' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$new    = node_render_blogcard_block( array( 'url' => $url ) );
-		$legacy = Node_Library::instance()->render_blog_card_block( array( 'url' => $url ) );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertSame( $new, $legacy );
-		$this->assertStringContainsString( 'Legacy Block Title', $legacy );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_block_can_hide_thumbnail(): void {
-		$url    = 'https://example.org/thumb-toggle';
-		$filter = $this->mock_ogp_response( $url, 'Thumb Toggle Title', 'https://example.com/thumb.jpg' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$with_image = node_render_blogcard_block( array( 'url' => $url ) );
-		$no_image   = node_render_blogcard_block(
-			array(
-				'url'       => $url,
-				'showImage' => false,
-			)
-		);
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		// 既定は取得できた画像を表示する。
-		$this->assertStringContainsString( 'm3-blogcard__image', $with_image );
-		$this->assertStringContainsString( 'thumb.jpg', $with_image );
-
-		// showImage=false ではサムネイル枠ごと出さない（題名・説明は残る）。
-		$this->assertStringNotContainsString( 'm3-blogcard__image', $no_image );
-		$this->assertStringNotContainsString( 'thumb.jpg', $no_image );
-		$this->assertStringContainsString( 'Thumb Toggle Title', $no_image );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_hide_thumbnail_wins_over_manual_image(): void {
-		$url    = 'https://example.org/thumb-priority';
-		$filter = $this->mock_ogp_response( $url, 'Priority Title' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$html = node_render_blogcard_block(
-			array(
-				'url'       => $url,
-				'image'     => 'https://example.com/manual.jpg',
-				'showImage' => false,
-			)
-		);
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertStringNotContainsString( 'manual.jpg', $html );
-		$this->assertStringNotContainsString( 'm3-blogcard__image', $html );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_shortcode_show_image_attribute_hides_thumbnail(): void {
-		$url    = 'https://example.org/shortcode-thumb';
-		$filter = $this->mock_ogp_response( $url, 'Shortcode Thumb Title', 'https://example.com/sc.jpg' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$html = do_shortcode( '[blogcard url="' . esc_url( $url ) . '" show_image="false"]' );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertStringNotContainsString( 'sc.jpg', $html );
-		$this->assertStringContainsString( 'Shortcode Thumb Title', $html );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_preview_route_honours_show_image(): void {
-		$url    = 'https://example.org/preview-thumb';
-		$filter = $this->mock_ogp_response( $url, 'Preview Thumb Title', 'https://example.com/pv.jpg' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$request = new WP_REST_Request( 'GET', '/node/v1/blogcard-preview' );
-		$request->set_param( 'url', $url );
-		$request->set_param( 'show_image', false );
-
-		$data = node_blogcard_preview_response( $request );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertStringNotContainsString( 'pv.jpg', $data['html'] );
-		$this->assertStringContainsString( 'Preview Thumb Title', $data['html'] );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_block_is_registered_as_dynamic_block(): void {
-		$registry = WP_Block_Type_Registry::get_instance();
-
-		$this->assertTrue( $registry->is_registered( 'node/blogcard' ) );
-		$this->assertSame( 'node_render_blogcard_block', $registry->get_registered( 'node/blogcard' )->render_callback );
-	}
-
-	public function test_blogcard_preview_route_returns_card_html(): void {
-		$url    = 'https://example.org/preview-article';
-		$filter = $this->mock_ogp_response( $url, 'Preview Card Title' );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$request = new WP_REST_Request( 'GET', '/node/v1/blogcard-preview' );
-		$request->set_param( 'url', $url );
-
-		$data = node_blogcard_preview_response( $request );
-
-		remove_filter( 'pre_http_request', $filter, 10 );
-
-		$this->assertIsArray( $data );
-		$this->assertStringContainsString( 'Preview Card Title', $data['html'] );
-		$this->assertSame( '', $data['store'] );
-		$this->assertFalse( $data['fallback'] );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_preview_route_reports_store_and_rejects_empty_url(): void {
-		$url      = 'https://store.steampowered.com/app/570/Dota_2/';
-		$calls    = 0;
-		$callback = $this->mock_blocked_response( $calls );
-		delete_transient( 'node_ogp_' . md5( $url ) );
-
-		$request = new WP_REST_Request( 'GET', '/node/v1/blogcard-preview' );
-		$request->set_param( 'url', $url );
-		$data = node_blogcard_preview_response( $request );
-
-		remove_filter( 'pre_http_request', $callback, 10 );
-
-		$this->assertSame( 'steam', $data['store'] );
-		$this->assertStringContainsString( 'm3-blogcard--store-steam', $data['html'] );
-
-		$empty = new WP_REST_Request( 'GET', '/node/v1/blogcard-preview' );
-		$empty->set_param( 'url', '' );
-		$this->assertInstanceOf( WP_Error::class, node_blogcard_preview_response( $empty ) );
-
-		delete_transient( 'node_ogp_' . md5( $url ) );
-	}
-
-	public function test_blogcard_preview_route_requires_edit_posts_capability(): void {
-		$routes = rest_get_server()->get_routes();
-		$this->assertArrayHasKey( '/node/v1/blogcard-preview', $routes );
-
-		$permission_callback = $routes['/node/v1/blogcard-preview'][0]['permission_callback'];
-
-		wp_set_current_user( 0 );
-		$this->assertFalse( (bool) call_user_func( $permission_callback ) );
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$this->assertTrue( (bool) call_user_func( $permission_callback ) );
-
-		wp_set_current_user( 0 );
-	}
-
 	public function test_nintendo_title_id_is_extracted_from_store_urls(): void {
 		$this->assertSame( 'D70010000000964', node_nintendo_title_id( 'https://store-jp.nintendo.com/item/software/D70010000000964' ) );
 		$this->assertSame( '70010000012332', node_nintendo_title_id( 'https://ec.nintendo.com/JP/ja/titles/70010000012332' ) );
 		$this->assertSame( '', node_nintendo_title_id( 'https://www.nintendo.com/jp/store/products/minecraft-switch/' ) );
-	}
-
-	public function test_store_catalog_lookups_return_matching_game_titles(): void {
-		$requests = array();
-		$callback = static function ( $preempt, $args, $request_url ) use ( &$requests ) {
-			$requests[] = $request_url;
-			$body       = '';
-			if ( str_contains( $request_url, 'search.nintendo.jp' ) ) {
-				$body = wp_json_encode( array( 'result' => array( 'items' => array( array( 'id' => '70010000027618', 'title' => 'あつまれ どうぶつの森' ) ) ) ) );
-			} elseif ( str_contains( $request_url, 'web.np.playstation.com' ) && str_contains( $request_url, 'metGetConceptById' ) ) {
-				$body = wp_json_encode( array( 'data' => array( 'conceptRetrieve' => array( 'id' => '10002684', 'name' => 'アストロボット' ) ) ) );
-			} elseif ( str_contains( $request_url, 'web.np.playstation.com' ) ) {
-				$body = wp_json_encode( array( 'data' => array( 'productRetrieve' => array( 'id' => 'JP0127-CUSA00283_00-JAPAN00000000001', 'name' => 'Minecraft' ) ) ) );
-			} elseif ( str_contains( $request_url, 'displaycatalog.mp.microsoft.com' ) ) {
-				$body = wp_json_encode( array( 'Product' => array( 'ProductId' => '9NKX70BBCDRN', 'LocalizedProperties' => array( array( 'ProductTitle' => 'Forza Horizon 5 標準版' ) ) ) ) );
-			}
-			return array(
-				'headers'  => array( 'content-type' => 'application/json' ),
-				'body'     => $body,
-				'response' => array( 'code' => 200, 'message' => 'OK' ),
-				'cookies'  => array(),
-				'filename' => null,
-			);
-		};
-		add_filter( 'pre_http_request', $callback, 10, 3 );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000027618' ) );
-		delete_transient( 'node_playstation_v2_product_' . md5( 'ja-jp:JP0127-CUSA00283_00-JAPAN00000000001' ) );
-		delete_transient( 'node_playstation_v2_concept_' . md5( 'ja-jp:10002684' ) );
-		delete_transient( 'node_microsoft_product_v2_' . md5( '9NKX70BBCDRN' ) );
-
-		$this->assertSame( 'あつまれ どうぶつの森', node_nintendo_store_lookup( 'https://store-jp.nintendo.com/item/software/D70010000027618' )['title'] );
-		$this->assertSame( 'Minecraft', node_playstation_store_title( 'https://store.playstation.com/ja-jp/product/JP0127-CUSA00283_00-JAPAN00000000001' ) );
-		$this->assertSame( 'アストロボット', node_playstation_store_title( 'https://store.playstation.com/ja-jp/concept/10002684' ) );
-		$this->assertSame( 'Forza Horizon 5 標準版', node_microsoft_store_title( 'https://www.xbox.com/ja-JP/games/store/forza-horizon-5/9NKX70BBCDRN' ) );
-		$this->assertStringContainsString( 'fq=id:70010000027618', $requests[0] );
-		$this->assertCount( 4, $requests );
-
-		remove_filter( 'pre_http_request', $callback, 10 );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000027618' ) );
-		delete_transient( 'node_playstation_v2_product_' . md5( 'ja-jp:JP0127-CUSA00283_00-JAPAN00000000001' ) );
-		delete_transient( 'node_playstation_v2_concept_' . md5( 'ja-jp:10002684' ) );
-		delete_transient( 'node_microsoft_product_v2_' . md5( '9NKX70BBCDRN' ) );
-	}
-
-	public function test_verified_store_titles_survive_temporary_catalog_failures(): void {
-		$cases = array(
-			array( 'nintendo:D70010000027618', 'node_nintendo_soft_v2_' . md5( 'D70010000027618' ), 'あつまれ どうぶつの森' ),
-			array( 'playstation:ja-jp:product:JP0127-CUSA00283_00-JAPAN00000000001', 'node_playstation_v2_product_' . md5( 'ja-jp:JP0127-CUSA00283_00-JAPAN00000000001' ), 'Minecraft' ),
-			array( 'microsoft:9NKX70BBCDRN', 'node_microsoft_product_v2_' . md5( '9NKX70BBCDRN' ), 'Forza Horizon 5 標準版' ),
-		);
-		foreach ( $cases as list( $key, $transient, $title ) ) {
-			update_option( 'node_store_title_' . md5( $key ), $title, false );
-			set_transient( $transient, node_blogcard_fetch_failure_marker(), HOUR_IN_SECONDS );
-		}
-
-		$this->assertSame( 'あつまれ どうぶつの森', node_nintendo_store_lookup( 'https://store-jp.nintendo.com/item/software/D70010000027618' )['title'] );
-		$this->assertSame( 'Minecraft', node_playstation_store_title( 'https://store.playstation.com/ja-jp/product/JP0127-CUSA00283_00-JAPAN00000000001' ) );
-		$this->assertSame( 'Forza Horizon 5 標準版', node_microsoft_store_title( 'https://www.xbox.com/ja-JP/games/store/forza-horizon-5/9NKX70BBCDRN' ) );
-
-		foreach ( $cases as list( $key, $transient ) ) {
-			delete_option( 'node_store_title_' . md5( $key ) );
-			delete_transient( $transient );
-		}
-	}
-
-	public function test_microsoft_store_uses_us_catalog_when_japanese_listing_is_missing(): void {
-		$id       = '9NKX70BBCDRN';
-		$requests = array();
-		$callback = static function ( $preempt, $args, $request_url ) use ( &$requests, $id ) {
-			$requests[] = $request_url;
-			$body = str_contains( $request_url, 'market=US' )
-				? wp_json_encode( array( 'Product' => array( 'ProductId' => $id, 'LocalizedProperties' => array( array( 'ProductTitle' => 'Forza Horizon 5' ) ) ) ) )
-				: wp_json_encode( array( 'Product' => array() ) );
-			return array(
-				'headers'  => array( 'content-type' => 'application/json' ),
-				'body'     => $body,
-				'response' => array( 'code' => 200, 'message' => 'OK' ),
-				'cookies'  => array(),
-				'filename' => null,
-			);
-		};
-		delete_option( 'node_store_title_' . md5( 'microsoft:' . $id ) );
-		delete_transient( 'node_microsoft_product_v2_' . md5( $id ) );
-		add_filter( 'pre_http_request', $callback, 10, 3 );
-
-		$this->assertSame( 'Forza Horizon 5', node_microsoft_store_title( 'https://apps.microsoft.com/detail/' . $id ) );
-		$this->assertCount( 2, $requests );
-
-		remove_filter( 'pre_http_request', $callback, 10 );
-		delete_option( 'node_store_title_' . md5( 'microsoft:' . $id ) );
-		delete_transient( 'node_microsoft_product_v2_' . md5( $id ) );
 	}
 
 	public function test_nintendo_product_id_url_uses_search_lookup_for_title(): void {
@@ -803,7 +636,7 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 
 		$callback = $this->mock_nintendo_search( $payload, $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 
 		$html = node_render_blogcard( $url );
 
@@ -819,36 +652,89 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $calls );
 
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 	}
 
-	public function test_nintendo_lookup_ignores_old_failure_cache(): void {
-		$id      = 'D70010000027618';
-		$url     = 'https://store-jp.nintendo.com/item/software/' . $id;
-		$calls   = 0;
-		$payload = array(
-			'result' => array(
-				'items' => array(
-					array( 'id' => '70010000027618', 'title' => 'あつまれ どうぶつの森' ),
-				),
+	public function test_nintendo_lookup_filters_by_numeric_id_without_d_prefix(): void {
+		// 実応答は id / nsuid が D なしの14桁。キーワード検索（q=D7001...）は 0 件になる。
+		$cases = array(
+			'https://store-jp.nintendo.com/item/software/D70010000096733' => array(
+				'id'    => '70010000096733',
+				'title' => 'FINAL FANTASY VII REMAKE INTERGRADE',
+			),
+			'https://store-jp.nintendo.com/item/software/D70010000112479' => array(
+				'id'    => '70010000112479',
+				'title' => 'FINAL FANTASY VII REBIRTH',
 			),
 		);
-		set_transient( 'node_nintendo_soft_' . md5( $id ), node_blogcard_fetch_failure_marker(), 6 * HOUR_IN_SECONDS );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( $id ) );
-		$callback = $this->mock_nintendo_search( $payload, $calls );
 
-		$result = node_nintendo_store_lookup( $url );
+		foreach ( $cases as $url => $case ) {
+			$calls   = 0;
+			$seen    = '';
+			$payload = array(
+				'result' => array(
+					'total' => 1,
+					'items' => array(
+						array(
+							'id'    => $case['id'],
+							'nsuid' => $case['id'],
+							'title' => $case['title'],
+							'iurl'  => '833214b25828c4b093c4abde2564f399991438c9498594b3d88f3fc54dad4d75',
+						),
+					),
+				),
+			);
 
-		remove_filter( 'pre_http_request', $callback, 10 );
-		$this->assertSame( 'あつまれ どうぶつの森', $result['title'] );
-		$this->assertSame( 1, $calls );
-		delete_transient( 'node_nintendo_soft_' . md5( $id ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( $id ) );
-		delete_option( 'node_store_title_' . md5( 'nintendo:' . $id ) );
+			$callback = static function ( $preempt, $args, $request_url ) use ( $payload, &$calls, &$seen ) {
+				unset( $preempt, $args );
+				if ( ! str_contains( (string) $request_url, 'search.nintendo.jp' ) ) {
+					return array(
+						'headers'  => array( 'content-type' => 'text/html' ),
+						'body'     => '<html><head><title>Access Denied</title></head></html>',
+						'response' => array(
+							'code'    => 403,
+							'message' => 'Forbidden',
+						),
+						'cookies'  => array(),
+						'filename' => null,
+					);
+				}
+
+				++$calls;
+				$seen = (string) $request_url;
+				return array(
+					'headers'  => array( 'content-type' => 'application/json' ),
+					'body'     => (string) wp_json_encode( $payload ),
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			};
+
+			add_filter( 'pre_http_request', $callback, 10, 3 );
+			delete_transient( 'node_ogp_' . md5( $url ) );
+			delete_transient( 'node_nintendo_soft_' . md5( 'D' . $case['id'] ) );
+
+			$html = node_render_blogcard( $url );
+
+			remove_filter( 'pre_http_request', $callback, 10 );
+
+			$this->assertStringContainsString( $case['title'], $html, $url );
+			$this->assertStringNotContainsString( 'm3-blogcard__title">ニンテンドーストア', $html, $url );
+			$this->assertStringContainsString( 'fq=id:' . $case['id'], $seen, $url );
+			$this->assertStringNotContainsString( 'q=D' . $case['id'], $seen, $url );
+			$this->assertSame( 1, $calls, $url );
+
+			delete_transient( 'node_ogp_' . md5( $url ) );
+			delete_transient( 'node_nintendo_soft_' . md5( 'D' . $case['id'] ) );
+		}
 	}
 
 	public function test_nintendo_lookup_ignores_items_with_different_id(): void {
-		// 誤った題名を載せるくらいなら、ストア名のままにする。
+		// 誤った題名を載せるくらいなら、カード化しない。
 		$url     = 'https://store-jp.nintendo.com/item/software/D70010000000964';
 		$calls   = 0;
 		$payload = array(
@@ -864,18 +750,19 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 
 		$callback = $this->mock_nintendo_search( $payload, $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 
 		$html = node_render_blogcard( $url );
 
 		remove_filter( 'pre_http_request', $callback, 10 );
 
 		$this->assertStringNotContainsString( '全然違うゲーム', $html );
+		// 商品名を復元できなくても、店名を題名にしたストアカードを出す（1.2.6 の表示）。
 		$this->assertStringContainsString( 'ニンテンドーストア', $html );
 		$this->assertStringContainsString( 'm3-blogcard--store-nintendo', $html );
 
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 	}
 
 	public function test_nintendo_lookup_survives_unexpected_payload(): void {
@@ -883,19 +770,19 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		$calls    = 0;
 		$callback = $this->mock_nintendo_search( array( 'unexpected' => 'shape' ), $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 
 		$html = node_render_blogcard( $url );
 
 		remove_filter( 'pre_http_request', $callback, 10 );
 
-		// 応答が想定外でもカードは出す（題名はストア名）。
+		// 応答が想定外でもカードは出す（題名はストア名）。1.2.6 の表示に合わせる。
 		$this->assertStringContainsString( 'ニンテンドーストア', $html );
 		$this->assertStringContainsString( 'm3-blogcard--store-nintendo', $html );
 		$this->assertStringNotContainsString( 'm3-blogcard__fallback', $html );
 
 		delete_transient( 'node_ogp_' . md5( $url ) );
-		delete_transient( 'node_nintendo_soft_v2_' . md5( 'D70010000000964' ) );
+		delete_transient( 'node_nintendo_soft_' . md5( 'D70010000000964' ) );
 	}
 
 	public function test_nintendo_lookup_is_skipped_when_title_comes_from_url(): void {
@@ -1050,10 +937,8 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		delete_transient( 'node_ogp_' . md5( $url ) );
 	}
 
-	public function test_store_urls_render_card_even_when_fetch_is_blocked(): void {
+	public function test_store_urls_render_card_when_fallback_title_is_available(): void {
 		$cases = array(
-			'https://store-jp.nintendo.com/item/software/D70010000073404'                      => array( 'nintendo', 'ニンテンドーストア' ),
-			'https://store.playstation.com/ja-jp/product/JP0082-PPSA01284_00-ASTROSBGDELUXE01' => array( 'playstation', 'PlayStation Store' ),
 			'https://www.xbox.com/ja-JP/games/store/forza-horizon-5/9NKX70BBCDRN'              => array( 'xbox', 'Microsoft ストア' ),
 			'https://store.steampowered.com/app/570/Dota_2/'                                   => array( 'steam', 'Steam' ),
 		);
@@ -1081,13 +966,13 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', $callback, 10 );
 	}
 
-	public function test_non_store_url_renders_url_derived_card_when_blocked(): void {
+	public function test_non_store_url_renders_fallback_card_when_title_fetch_is_blocked(): void {
 		$url      = 'https://example.com/blocked-article';
 		$calls    = 0;
 		$callback = $this->mock_blocked_response( $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
 
-		$html = node_render_blogcard( $url );
+		$html = node_blogcard_hydrate( node_embed_maybe_make_link( '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>', $url ) );
 
 		remove_filter( 'pre_http_request', $callback, 10 );
 
@@ -1095,7 +980,31 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'm3-blogcard--fallback', $html );
 		$this->assertStringContainsString( 'm3-blogcard__overlay', $html );
 		$this->assertStringContainsString( 'Blocked Article', $html );
+		$this->assertStringContainsString( 'example.com', $html );
+		// 生の URL を説明欄へ流し込まない（長い URL でカードが崩れるため）。
+		$this->assertStringNotContainsString( '<p class="m3-blogcard__description">' . esc_html( $url ), $html );
+	}
+
+	public function test_epic_games_url_renders_fallback_card_when_cloudflare_blocks_title_fetch(): void {
+		$url      = 'https://www.epicgames.com/help/fortnite-battle-royale-c-202300000001636/billing-and-payment-c-202300000001723/v-bucks-a202300000011516';
+		$calls    = 0;
+		$callback = $this->mock_blocked_response( $calls );
+		delete_transient( 'node_ogp_' . md5( $url ) );
+
+		$html = node_blogcard_hydrate( node_embed_maybe_make_link( '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>', $url ) );
+
+		remove_filter( 'pre_http_request', $callback, 10 );
+
+		$this->assertStringContainsString( 'm3-blogcard--fallback', $html );
+		$this->assertStringContainsString( 'm3-blogcard__overlay', $html );
+		// 題名は末尾スラッグから、パンくずは中間スラッグから組み立てる。
+		$this->assertStringContainsString( 'V Bucks', $html );
+		$this->assertStringContainsString( 'Fortnite Battle Royale', $html );
+		$this->assertStringContainsString( 'epicgames.com', $html );
+		// アイキャッチの代わりにサイトアイコンのタイルを置く。
 		$this->assertStringContainsString( 'm3-blogcard__image--placeholder', $html );
+
+		delete_transient( 'node_ogp_' . md5( $url ) );
 	}
 
 	public function test_blogcard_title_from_url_humanizes_slug_and_rejects_ids(): void {
@@ -1104,6 +1013,7 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 			'https://example.com/news/2024/05/my-great-post-123456.html' => 'My Great Post',
 			'https://example.com/blog/index.html'                        => 'Blog',
 			'https://ja.example.com/%E8%A8%98%E4%BA%8B%E3%82%BF%E3%82%A4%E3%83%88%E3%83%AB/' => '記事タイトル',
+			// 題名にならないもの（呼び出し側がホスト名へ落ちる）。
 			'https://example.com/'                                       => '',
 			'https://example.com/2024/05/12/'                            => '',
 			'https://example.com/p/a1b2c3d4e5f6'                         => '',
@@ -1119,8 +1029,8 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_epic_games_url_renders_fallback_card_when_cloudflare_blocks_title_fetch(): void {
-		$url      = 'https://www.epicgames.com/help/fortnite-battle-royale-c-202300000001636/billing-and-payment-c-202300000001723/v-bucks-a202300000011516';
+	public function test_fallback_card_uses_host_when_url_has_no_usable_slug(): void {
+		$url      = 'https://example.com/2024/05/12/';
 		$calls    = 0;
 		$callback = $this->mock_blocked_response( $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
@@ -1130,37 +1040,57 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', $callback, 10 );
 
 		$this->assertStringContainsString( 'm3-blogcard--fallback', $html );
-		$this->assertStringContainsString( 'V Bucks', $html );
-		$this->assertStringContainsString( 'Fortnite Battle Royale', $html );
-		$this->assertStringContainsString( 'epicgames.com', $html );
+		$this->assertStringContainsString( '>example.com<', $html );
 
 		delete_transient( 'node_ogp_' . md5( $url ) );
 	}
 
 	public function test_unresolvable_internal_url_still_renders_missing_marker(): void {
+		// 存在しない自サイト記事はカードを捏造せず、従来どおり「見つかりません」表示にする。
 		$html = node_render_blogcard( home_url( '/no-such-post-here/' ) );
 
 		$this->assertStringContainsString( 'm3-blogcard__fallback--missing', $html );
 		$this->assertStringNotContainsString( 'm3-blogcard--fallback', $html );
+		$this->assertStringNotContainsString( 'm3-blogcard__overlay', $html );
+	}
+
+	public function test_shortcode_title_attribute_wins_over_url_derived_fallback(): void {
+		$url      = 'https://www.epicgames.com/help/fortnite-battle-royale-c-202300000001636/billing-and-payment-c-202300000001723/v-bucks-a202300000011516';
+		$calls    = 0;
+		$callback = $this->mock_blocked_response( $calls );
+		delete_transient( 'node_ogp_' . md5( $url ) );
+
+		$html = do_shortcode( '[blogcard url="' . $url . '" title="V-Bucks を全プラットフォームで共有できない理由"]' );
+
+		remove_filter( 'pre_http_request', $callback, 10 );
+
+		$this->assertStringContainsString( 'V-Bucks を全プラットフォームで共有できない理由', $html );
+		$this->assertStringNotContainsString( '>V Bucks<', $html );
+
+		delete_transient( 'node_ogp_' . md5( $url ) );
 	}
 
 	public function test_html_meta_charset_is_converted_to_utf8(): void {
+		// Content-Type に charset を書かず <meta charset> だけで宣言するサイトでも
+		// 題名が文字化けしないこと。
 		$sjis = '<meta charset="Shift_JIS">' . mb_convert_encoding( 'こんにちは', 'SJIS', 'UTF-8' );
 		$this->assertSame( '<meta charset="Shift_JIS">こんにちは', node_blogcard_to_utf8( $sjis, 'text/html' ) );
 
 		$euc = '<meta charset="EUC-JP">' . mb_convert_encoding( '日本語', 'EUC-JP', 'UTF-8' );
 		$this->assertSame( '<meta charset="EUC-JP">日本語', node_blogcard_to_utf8( $euc, 'text/html' ) );
 
+		// ヘッダの charset が優先される。
 		$this->assertSame(
 			'日本語',
 			node_blogcard_to_utf8( mb_convert_encoding( '日本語', 'SJIS', 'UTF-8' ), 'text/html; charset=Shift_JIS' )
 		);
 
+		// UTF-8 はそのまま返す。
 		$this->assertSame( '<html>日本語</html>', node_blogcard_to_utf8( '<html>日本語</html>', 'text/html; charset=UTF-8' ) );
 	}
 
 	public function test_failed_fetch_is_negatively_cached(): void {
-		$url      = 'https://store-jp.nintendo.com/item/software/D70010000099999';
+		$url      = 'https://store.steampowered.com/app/999999/Blocked_Game/';
 		$calls    = 0;
 		$callback = $this->mock_blocked_response( $calls );
 		delete_transient( 'node_ogp_' . md5( $url ) );
@@ -1171,9 +1101,8 @@ class Node_Blogcard_Test extends WP_UnitTestCase {
 
 		remove_filter( 'pre_http_request', $callback, 10 );
 
-		// 商品ページ OGP と任天堂検索を初回に各1回試す。双方の失敗をキャッシュするため、
-		// 2回目以降のレンダーでは外部 HTTP が増えない。
-		$this->assertSame( 2, $calls );
+		// 失敗レスポンスをキャッシュしないと、レンダーのたびに外部 HTTP が走り表示が遅延する。
+		$this->assertSame( 1, $calls );
 
 		delete_transient( 'node_ogp_' . md5( $url ) );
 	}

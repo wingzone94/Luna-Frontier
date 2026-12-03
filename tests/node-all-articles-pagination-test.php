@@ -27,7 +27,8 @@ class Node_All_Articles_Pagination_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'NODE_ALL_ARTICLES_TOTAL_LIMIT', $template );
 		$this->assertStringNotContainsString( 'NODE_ALL_ARTICLES_TOTAL_LIMIT', $functions );
 		$this->assertStringNotContainsString( '最新', $template );
-		$this->assertStringContainsString( '公開記事', $template );
+		$this->assertStringNotContainsString( '公開記事', $template );
+		$this->assertStringNotContainsString( 'm3-archive-header__desc', $template );
 		$this->assertStringContainsString( 'node_get_all_articles_page_query_args', $template );
 		$this->assertFalse( defined( 'NODE_ALL_ARTICLES_TOTAL_LIMIT' ) );
 	}

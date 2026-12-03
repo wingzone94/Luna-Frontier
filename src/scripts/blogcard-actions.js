@@ -17,6 +17,31 @@
         document.documentElement.classList.add('has-web-share');
     }
 
+    // Absolute timestamps also keep cached pages accurate. No timer is needed without scheduled cards.
+    const countdowns = [...document.querySelectorAll('.m3-blogcard__countdown[data-publish-at]')];
+    if (countdowns.length) {
+        const updateCountdowns = () => {
+            const now = Date.now();
+            countdowns.forEach((element) => {
+                const remaining = Number(element.dataset.publishAt) * 1000 - now;
+                if (!Number.isFinite(remaining)) return;
+                const minutes = Math.max(0, Math.ceil(remaining / 60000));
+                let text;
+                if (remaining > 86400000) {
+                    text = `公開まであと${Math.floor(remaining / 86400000)}日`;
+                } else if (minutes > 0) {
+                    text = `公開まであと${Math.floor(minutes / 60)}時間${minutes % 60}分`;
+                } else {
+                    text = '公開予定時刻になりました。ページを更新してご確認ください。';
+                }
+                if (element.textContent !== text) element.textContent = text;
+            });
+        };
+        updateCountdowns();
+        window.setInterval(updateCountdowns, 1000);
+        window.addEventListener('pageshow', updateCountdowns);
+    }
+
     const iconResetTimers = new WeakMap();
     let toastTimer = 0;
 
@@ -30,7 +55,7 @@
             toast.setAttribute('aria-atomic', 'true');
             document.body.appendChild(toast);
         }
-        toast.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">check_circle</span><span></span>';
+        toast.innerHTML = '<span class="material-symbols-outlined" data-icon="check_circle" aria-hidden="true"></span><span></span>';
         toast.querySelector('span:last-child').textContent = message;
 
         window.clearTimeout(toastTimer);
@@ -63,17 +88,23 @@
     const flashSuccess = (btn) => {
         const icon = btn.querySelector('.m3-blogcard__action-icon');
         if (icon && !btn.dataset.originalIcon) {
-            btn.dataset.originalIcon = icon.textContent;
+            btn.dataset.originalIcon = icon.dataset.icon || '';
         }
 
         btn.classList.add('is-success');
-        if (icon) icon.textContent = 'check';
+        if (icon) {
+            icon.dataset.icon = 'check';
+            icon.textContent = '';
+        }
 
         const previous = iconResetTimers.get(btn);
         if (previous) window.clearTimeout(previous);
         const timer = window.setTimeout(() => {
             btn.classList.remove('is-success');
-            if (icon && btn.dataset.originalIcon) icon.textContent = btn.dataset.originalIcon;
+            if (icon && btn.dataset.originalIcon) {
+                icon.dataset.icon = btn.dataset.originalIcon;
+                icon.textContent = '';
+            }
         }, 2000);
         iconResetTimers.set(btn, timer);
 

@@ -21,15 +21,19 @@
 
 /* Page and content surfaces */
 @import './_spotlight.css' layer(components);
-@import './_category-nav.css' layer(components);
+@import './_hot-posts.css' layer(components);
 @import './_headline-carousel.css' layer(components);
 @import './_archive.css' layer(components);
 @import './_notice.css' layer(components);
 @import './_date-archive.css' layer(components);
 @import './_library.css' layer(components);
+@import "./_library-layout.css";
 @import './_search-results.css' layer(components);
 @import './_cards.css' layer(components);
-@import './_product-card.css' layer(components);
+/* Scoped Nexus rules must also override the unlayered legacy blocks.css. */
+@import './_product-card.css';
+/* Scoped table rules must override WordPress core's unlayered block-library table CSS. */
+@import './_table.css';
 @import './_article.css' layer(components);
 @import './_article-layout.css' layer(components);
 @import './_series-nav.css' layer(components);
@@ -44,14 +48,12 @@
 /* Specialized modules */
 @import './_blogcard-ai.css' layer(components);
 @import './_ai-summary.css' layer(components);
-@import './_notice.css' layer(components);
 @import './_fact-check.css' layer(components);
 @import './_adblock-modal.css' layer(components);
 @import './_writer-card.css' layer(components);
 @import './_game-card.css' layer(components);
 
 /* Utilities and compatibility patches */
-@import './_skeleton.css' layer(utilities);
 @import './_loading.css' layer(utilities);
 @import './_layout-fixes.css' layer(utilities);
 @import './_404-lite.css' layer(utilities);
@@ -61,7 +63,6 @@
 
 /* Print (must be last: overrides everything under @media print) */
 @import './_print.css' layer(utilities);
-@import './_title-autofit.css' layer(utilities);
 
 /* Production parity: external Material Symbols CSS is unlayered, so keep this
  * narrow badge override unlayered as well. Values mirror luminous-core.net. */
@@ -84,6 +85,17 @@
     font-size: 20px;
 }
 
+/* Disclosure stays in the card's content row and clear of the image. */
+body.lf-theme .m3-card__labels--inline > .m3-label--ai.m3-label--icon-only {
+    position: static;
+    inline-size: 24px;
+    block-size: 24px;
+}
+
+body.lf-theme .m3-card__labels--inline > .m3-label--ai.m3-label--icon-only .material-symbols-outlined {
+    font-size: 16px;
+}
+
 /* Node 1.2.x parity: these axes are base values shared by PC and mobile.
  * Keep them unlayered so external Material Symbols CSS cannot override them. */
 :is(.c-card__date, .m3-card__date) .material-symbols-outlined {
@@ -92,20 +104,4 @@
 
 .m3-article__reading-badge-expressive .m3-reading-badge__gauge .material-symbols-outlined {
     font-variation-settings: 'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 24;
-}
-
-/* WordPress core keeps fixed-layout tables unlayered. Keep this mobile-only
- * override unlayered so article tables can scroll instead of compressing. */
-@media (max-width: 600px) {
-    .m3-article__body .wp-block-table table.has-fixed-layout {
-        width: max-content;
-        min-width: 100%;
-        table-layout: auto;
-    }
-
-    .m3-article__body .wp-block-table table.has-fixed-layout :is(th, td) {
-        min-width: 7rem;
-        word-break: keep-all;
-        overflow-wrap: normal;
-    }
 }

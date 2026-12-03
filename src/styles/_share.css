@@ -126,11 +126,16 @@
 
 /* システムシェアは navigator.share 対応ブラウザでのみJSが hidden を外す。
    上の display:flex !important に負けないよう明示的に隠す */
-.m3-share-buttons .m3-share-btn--system[hidden] {
+.m3-share-buttons .m3-share-btn.m3-share-btn--system[hidden] {
     display: none !important;
 }
 
 @media (min-width: 600px) {
+    /* Three even rows for the nine-button set, including the optional Print action. */
+    .m3-share-buttons:not(.is-compact):has(> :nth-child(9 of .m3-share-btn:not([hidden]))):not(:has(> :nth-child(10 of .m3-share-btn:not([hidden])))) {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+
     .m3-share-buttons.is-compact {
         display: flex !important;
         flex-wrap: wrap !important;
@@ -187,6 +192,11 @@
         padding: 0 12px !important;
         box-sizing: border-box !important;
     }
+    .m3-share-buttons:has(> :nth-child(9 of .m3-share-btn:not([hidden]))):not(:has(> :nth-child(10 of .m3-share-btn:not([hidden])))) {
+        display: grid !important;
+        grid-template-columns: repeat(3, 48px) !important;
+    }
+
     .m3-share-buttons .m3-share-btn.m3-share-btn {
         display: flex !important;
         width: 48px !important;
@@ -355,13 +365,13 @@
 .m3-share-btn--line { background-color: #06C755 !important; color: #ffffff !important; }
 .m3-share-btn--hatebu { background-color: #00A4DE !important; color: #ffffff !important; }
 .m3-share-btn--threads { background-color: #000000 !important; color: #ffffff !important; }
-.m3-share-btn--bluesky { background-color: #0085ff !important; color: #ffffff !important; }
+.m3-share-btn--bluesky { background-color: #0085FF !important; color: #ffffff !important; }
 .m3-share-btn--bluesky svg { 
     width: 22px; 
     height: 22px;
     fill: #ffffff;
 }
-.m3-share-btn--misskey { background-color: #94ba0a !important; color: #ffffff !important; }
+.m3-share-btn--misskey { background-color: #94BA0A !important; color: #ffffff !important; }
 .m3-share-btn--system { 
     display: none !important; /* PCビューでは非表示 */
 }
@@ -373,8 +383,8 @@
 }
 
 .m3-share-btn--system { 
-    background-color: var(--md-sys-color-secondary) !important; 
-    color: var(--md-sys-color-on-secondary) !important; 
+    background-color: #FF9900 !important;
+    color: #ffffff !important;
 }
 .m3-share-btn--copy { 
     background-color: #FF9900 !important;

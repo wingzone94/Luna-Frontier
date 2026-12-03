@@ -1,0 +1,7 @@
+/* お知らせは Node 由来のベース CSS のタイプ別配色・形状をそのまま使う。
+ * 通常の引用だけに Luna の Paper 表現を適用する（_typography.css）。 */
+
+/* 内部のブログカードは本文用の広い段落間隔を引き継がない。 */
+body.lf-theme .m3-article__body .m3-notice__body .m3-blogcard-wrap {
+	margin-block: var(--m3-spacing-m, 16px);
+}

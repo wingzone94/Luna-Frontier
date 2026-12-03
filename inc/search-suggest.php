@@ -2,15 +2,7 @@
 
 declare(strict_types=1);
 /**
- * 検索キーワードのサジェスト（Node Library / カテゴリ）
- *
- * ヘッダー検索の入力に対して、Node Library に登録済みのゲーム・アプリ名と
- * カテゴリ名を「検索キーワードの候補」として返す。候補を押すとその語で通常検索が
- * 走るので、正式名称のうろ覚え（例: 「ゼルダ」→「ゼルダの伝説 ティアーズ オブ ザ キングダム」）
- * でも目的の記事へ辿り着ける。
- *
- * 詳細検索モーダルのタグ補完（luminous-core-engine の /search/tags）とは別物。
- * あちらはタグ入力欄の補完で、こちらはヘッダー検索そのものの補完。
+ * Search keyword suggestions for the header search bar.
  *
  * @package Node
  */
@@ -19,14 +11,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * 1種別あたりの候補数。合計でも多すぎるとドロップダウンがスクロール前提になるため絞る。
- */
 const NODE_SEARCH_SUGGEST_PER_SOURCE = 5;
 const NODE_SEARCH_SUGGEST_LIMIT      = 6;
 
 /**
- * サジェスト用の REST ルートを登録する。
+ * Register the public search suggestion REST route.
  */
 function node_register_search_suggest_route(): void {
 	register_rest_route(
@@ -49,15 +38,11 @@ function node_register_search_suggest_route(): void {
 add_action( 'rest_api_init', 'node_register_search_suggest_route' );
 
 /**
- * 検索キーワード候補を返す。
- *
- * @param WP_REST_Request $request リクエスト。
- * @return WP_REST_Response 候補の配列。
+ * Return search keyword suggestions.
  */
 function node_search_suggest_response( WP_REST_Request $request ): WP_REST_Response {
 	$query = trim( (string) $request->get_param( 'q' ) );
 
-	// 1文字だと候補がほぼ全件になり、絞り込みの役に立たない。
 	if ( '' === $query || mb_strlen( $query ) < 2 ) {
 		return rest_ensure_response( array() );
 	}
@@ -71,10 +56,9 @@ function node_search_suggest_response( WP_REST_Request $request ): WP_REST_Respo
 }
 
 /**
- * Node Library の項目名から候補を作る。
+ * Build suggestions from Luna Library item titles.
  *
- * @param string $query 入力中のキーワード。
- * @return array<int, array<string, mixed>> 候補。
+ * @return array<int, array<string, mixed>>
  */
 function node_get_library_keyword_suggestions( string $query ): array {
 	if ( ! post_type_exists( 'node_library' ) ) {
@@ -102,8 +86,6 @@ function node_get_library_keyword_suggestions( string $query ): array {
 			'keyword'     => $item->post_title,
 			'source'      => 'library',
 			'sourceLabel' => 'ライブラリ',
-			// ゲームとアプリでアイコンを分ける。node-library のカード
-			// （templates/card-library.php）と同じ組み合わせにそろえる。
 			'icon'        => 'app' === $type ? 'smartphone' : 'sports_esports',
 		);
 	}
@@ -112,10 +94,9 @@ function node_get_library_keyword_suggestions( string $query ): array {
 }
 
 /**
- * カテゴリ名から候補を作る。
+ * Build suggestions from category names.
  *
- * @param string $query 入力中のキーワード。
- * @return array<int, array<string, mixed>> 候補。
+ * @return array<int, array<string, mixed>>
  */
 function node_get_category_keyword_suggestions( string $query ): array {
 	$terms = get_terms(
@@ -148,13 +129,14 @@ function node_get_category_keyword_suggestions( string $query ): array {
 }
 
 /**
- * 同じ表示名の候補を1項目にまとめる。
+ * Merge suggestions that point to the same keyword.
  *
- * Node Library とカテゴリは、たとえば "Minecraft" のように同じ名前を持つことがある。
- * その場合は同じ検索キーワードとして扱い、候補行は1つだけ表示する。
+ * Library and category records can share the exact visible name, for example
+ * "Minecraft". In that case the header should show one selectable keyword,
+ * with both source labels, not two visually identical rows.
  *
- * @param array<int, array<string, mixed>> $suggestions 候補。
- * @return array<int, array<string, mixed>> 統合済み候補。
+ * @param array<int, array<string, mixed>> $suggestions Raw suggestions.
+ * @return array<int, array<string, mixed>>
  */
 function node_merge_search_keyword_suggestions( array $suggestions ): array {
 	$merged = array();
@@ -204,7 +186,7 @@ function node_merge_search_keyword_suggestions( array $suggestions ): array {
 }
 
 /**
- * 候補の表示名を重複判定用に正規化する。
+ * Normalize a visible keyword for de-duplication.
  */
 function node_search_suggest_keyword_key( string $keyword ): string {
 	$key = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $keyword ) ) ?? $keyword );
@@ -213,9 +195,9 @@ function node_search_suggest_keyword_key( string $keyword ): string {
 }
 
 /**
- * 統合した候補種別を短い表示ラベルにする。
+ * Convert merged source keys to a compact display label.
  *
- * @param string[] $sources 候補種別。
+ * @param string[] $sources Source keys.
  */
 function node_search_suggest_source_label( array $sources ): string {
 	$labels = array();

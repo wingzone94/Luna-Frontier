@@ -326,7 +326,7 @@
 	}
 
 	registerBlockType( 'node/embed', {
-		title: __( 'Node 埋め込み（X / YouTube / Google マップ / Steam）', 'luminous-blocks' ),
+		title: __( 'Luna埋め込み', 'luminous-blocks' ),
 		description: __( 'X(Twitter)・YouTube・Google マップ・Steam の URL を埋め込み表示します。', 'luminous-blocks' ),
 		icon: 'embed-generic',
 		category: 'node',
@@ -405,7 +405,7 @@
 					Placeholder,
 					{
 						icon: 'embed-generic',
-						label: __( 'Node 埋め込み（X / YouTube / Google マップ / Steam）', 'luminous-blocks' ),
+						label: __( 'Luna埋め込み', 'luminous-blocks' ),
 						instructions: __( 'X(Twitter)・YouTube・Google マップ・Steam の URL を入力してください。', 'luminous-blocks' ),
 					},
 					el(
@@ -593,7 +593,7 @@
 			return a11y;
 		}
 
-		function noticeSaveMarkup( props, iconMap ) {
+		function noticeSaveMarkup( props, iconMap, useDataIcon ) {
 			var attributes = props.attributes;
 			var type = attributes.type || 'info';
 			var shape = attributes.shape || 'rounded';
@@ -605,13 +605,17 @@
 				className: 'm3-notice m3-notice--' + type + ( 'square' === shape ? ' m3-notice--square' : '' ),
 			}, noticeA11y( type ) ) );
 
+			var iconEl = false !== useDataIcon
+				? el( 'span', { className: 'material-symbols-outlined m3-notice__icon', 'data-icon': icon, 'aria-hidden': 'true' } )
+				: el( 'span', { className: 'material-symbols-outlined m3-notice__icon', 'aria-hidden': 'true' }, icon );
+
 			return el(
 				'blockquote',
 				blockProps,
 				el(
 					'div',
 					{ className: 'm3-notice__header' },
-					el( 'span', { className: 'material-symbols-outlined m3-notice__icon', 'aria-hidden': 'true' }, icon ),
+					iconEl,
 					el( 'span', { className: 'm3-notice__title' }, title )
 				),
 				el(
@@ -633,7 +637,7 @@
 		}
 
 		registerBlockType( 'node/notice', {
-			title: __( 'Node お知らせ', 'luminous-blocks' ),
+			title: __( 'Luna お知らせ', 'luminous-blocks' ),
 			description: __( 'お知らせ・注意・重要・補足のコールアウトを本文中に表示します。', 'luminous-blocks' ),
 			icon: 'info-outline',
 			category: 'node',
@@ -757,15 +761,21 @@
 			},
 
 			save: function ( props ) {
-				return noticeSaveMarkup( props, NOTICE_TYPES );
+				return noticeSaveMarkup( props, NOTICE_TYPES, true );
 			},
 
-			// 旧保存HTML（info/reportアイコン）を受理し、次回保存時に新アイコンへ移行する。
+			// 旧保存HTML（テキストノード型・info/report旧アイコン）を受理し、次回保存時に data-icon 方式へ移行する。
 			deprecated: [
 				{
 					attributes: NOTICE_ATTRIBUTES,
 					save: function ( props ) {
-						return noticeSaveMarkup( props, NOTICE_LEGACY_ICONS );
+						return noticeSaveMarkup( props, NOTICE_TYPES, false );
+					},
+				},
+				{
+					attributes: NOTICE_ATTRIBUTES,
+					save: function ( props ) {
+						return noticeSaveMarkup( props, NOTICE_LEGACY_ICONS, false );
 					},
 				},
 			],

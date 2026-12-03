@@ -142,11 +142,16 @@ if ( ! function_exists( 'node_ai_render_fact_check_sources' ) ) {
 
 		$class = 'front' === $context ? 'm3-fact-check__sources' : 'node-fact-check__sources';
 		echo '<div class="' . esc_attr( $class ) . '">';
-		echo '<p class="' . esc_attr( $class ) . '-label"><strong>' . esc_html__( '参照元 (Google Search)', 'node-ai-tools' ) . '</strong></p>';
+		// 出典は Google 検索由来とは限らない（記事内リンク・自動発見した公式ページも入る）
+		echo '<p class="' . esc_attr( $class ) . '-label"><strong>' . esc_html__( '参照元', 'node-ai-tools' ) . '</strong></p>';
 		echo '<ul class="' . esc_attr( $class ) . '-list">';
 		foreach ( $sources as $source ) {
 			$title = ! empty( $source['title'] ) ? $source['title'] : $source['url'];
-			echo '<li><a href="' . esc_url( $source['url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $title ) . '</a></li>';
+			echo '<li><a href="' . esc_url( $source['url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $title ) . '</a>';
+			if ( ! empty( $source['official'] ) ) {
+				echo ' <span class="' . esc_attr( $class ) . '-official">' . esc_html__( '（公式）', 'node-ai-tools' ) . '</span>';
+			}
+			echo '</li>';
 		}
 		echo '</ul></div>';
 	}
@@ -176,8 +181,24 @@ if ( ! function_exists( 'node_ai_render_fact_check_results' ) ) {
 			echo '<p class="node-fact-check__grounded"><small>' . esc_html__( 'Luminous Core ガイドライン参照済み', 'node-ai-tools' ) . '</small></p>';
 		}
 
+		// 実行時刻と使用モデルは、どちらか片方しか無い保存データでも表示できるようにする
+		$meta_parts = array();
+		if ( isset( Node_AI_Core::FACT_CHECK_PROVIDERS[ $data['provider'] ?? '' ] ) ) {
+			$meta_parts[] = '接続先: ' . Node_AI_Core::FACT_CHECK_PROVIDERS[ $data['provider'] ];
+		}
 		if ( ! empty( $data['checked_at'] ) ) {
-			echo '<p class="node-fact-check__meta"><small>最終チェック: ' . esc_html( (string) $data['checked_at'] ) . '</small></p>';
+			$meta_parts[] = '最終チェック: ' . (string) $data['checked_at'];
+		}
+		if ( ! empty( $data['model'] ) ) {
+			$meta_parts[] = 'モデル: ' . (string) $data['model'];
+		}
+		if ( ! empty( $meta_parts ) ) {
+			echo '<p class="node-fact-check__meta"><small>' . esc_html( implode( ' / ', $meta_parts ) ) . '</small></p>';
+		}
+
+		// 検索なしで実行した・利用枠に達した等の実行条件は、判定の読み方に影響するため必ず出す。
+		foreach ( (array) ( $data['notices'] ?? array() ) as $notice ) {
+			echo '<p class="node-fact-check__notice"><small>' . esc_html( (string) $notice ) . '</small></p>';
 		}
 
 		echo '<ul class="node-fact-check__claims">';
@@ -192,6 +213,9 @@ if ( ! function_exists( 'node_ai_render_fact_check_results' ) ) {
 			echo '<p class="node-fact-check__claim-meta">';
 			echo '<span class="node-fact-check__status">' . esc_html( $status_text ) . '</span>';
 			echo ' / 確信度: ' . esc_html( (string) ( $claim['confidence'] ?? '' ) );
+			if ( 'opinion' === (string) ( $claim['claim_type'] ?? '' ) ) {
+				echo ' / ' . esc_html__( '筆者の感想（事実判定の対象外）', 'node-ai-tools' );
+			}
 			echo '</p>';
 			if ( ! empty( $claim['note'] ) ) {
 				echo '<p class="node-fact-check__claim-note">' . esc_html( (string) $claim['note'] ) . '</p>';
@@ -229,19 +253,22 @@ if ( ! function_exists( 'node_ai_render_fact_check_front' ) ) {
 		<details class="m3-fact-check m3-reveal">
 			<summary class="m3-fact-check__toggle">
 				<span class="m3-fact-check__toggle-inner">
-					<span class="material-symbols-outlined m3-fact-check__icon" aria-hidden="true">verified</span>
+					<span class="material-symbols-outlined m3-fact-check__icon" data-icon="verified" aria-hidden="true"></span>
 					<span class="m3-fact-check__label"><?php esc_html_e( 'Fact Check', 'node-ai-tools' ); ?></span>
 					<span class="m3-fact-check__risk m3-fact-check__risk--<?php echo esc_attr( $risk ); ?>">
 						<?php echo esc_html( sprintf( __( 'リスク: %s', 'node-ai-tools' ), $risk_label ) ); ?>
 					</span>
-					<span class="material-symbols-outlined m3-fact-check__chevron m3-fact-check__chevron--more" aria-hidden="true">expand_more</span>
-					<span class="material-symbols-outlined m3-fact-check__chevron m3-fact-check__chevron--less" aria-hidden="true">expand_less</span>
+					<span class="material-symbols-outlined m3-fact-check__chevron m3-fact-check__chevron--more" data-icon="expand_more" aria-hidden="true"></span>
+					<span class="material-symbols-outlined m3-fact-check__chevron m3-fact-check__chevron--less" data-icon="expand_less" aria-hidden="true"></span>
 				</span>
 			</summary>
 			<div class="m3-fact-check__body">
 				<p class="m3-fact-check__disclaimer">
-					<?php esc_html_e( 'AI と Google Search による参考情報です。これは確認箇所の抽出支援であり、編集者が確認済みの内容を含みますが、最終的な正確性は原文・公式情報をご確認ください。', 'node-ai-tools' ); ?>
+					<?php esc_html_e( 'AIによる確認箇所の抽出支援です。編集者が確認済みの参考情報ですが、最終的な正確性は原文・公式情報をご確認ください。', 'node-ai-tools' ); ?>
 				</p>
+				<?php foreach ( (array) ( $data['notices'] ?? array() ) as $notice ) : ?>
+					<p class="m3-fact-check__disclaimer"><?php echo esc_html( (string) $notice ); ?></p>
+				<?php endforeach; ?>
 				<?php if ( ! empty( $data['summary'] ) ) : ?>
 					<p class="m3-fact-check__overview"><?php echo esc_html( (string) $data['summary'] ); ?></p>
 				<?php endif; ?>
@@ -270,17 +297,17 @@ if ( ! function_exists( 'node_ai_render_fact_check_front' ) ) {
 				<footer class="m3-fact-check__footer">
 					<?php if ( ! empty( $data['grounded'] ) ) : ?>
 						<span class="m3-fact-check__badge">
-							<span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+							<span class="material-symbols-outlined" data-icon="travel_explore" aria-hidden="true"></span>
 							Google Search Grounding
 						</span>
 					<?php endif; ?>
 					<?php if ( ! empty( $data['guidelines_used'] ) ) : ?>
 						<span class="m3-fact-check__badge m3-fact-check__badge--guidelines">
-							<span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+							<span class="material-symbols-outlined" data-icon="menu_book" aria-hidden="true"></span>
 							<?php esc_html_e( 'ガイドライン参照', 'node-ai-tools' ); ?>
 						</span>
 					<?php endif; ?>
-					<span class="m3-fact-check__credit">by Gemini</span>
+					<span class="m3-fact-check__credit">by <?php echo esc_html( Node_AI_Core::FACT_CHECK_PROVIDERS[ $data['provider'] ?? 'gemini' ] ?? 'AI' ); ?></span>
 					<?php if ( ! empty( $data['checked_at'] ) ) : ?>
 						<time class="m3-fact-check__date" datetime="<?php echo esc_attr( (string) $data['checked_at'] ); ?>">
 							<?php echo esc_html( (string) $data['checked_at'] ); ?>

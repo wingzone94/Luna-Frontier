@@ -1,10 +1,9 @@
-import './gsap';
-import './scripts/card-animation';
+import { hasBelowFoldCardMotion, initCardAnimations } from './scripts/card-animation';
 import './scripts/share-actions';
 import './scripts/blogcard-actions';
 import { initSearchBar } from './scripts/search-bar';
 import { initArticleNavigation } from './scripts/article-navigation';
-import { initHeroInfoBubble, initSectionArchiveLinks } from './scripts/home-layout';
+import { initHeroInfoBubble, initHomeDateTabs, initSectionArchiveLinks } from './scripts/home-layout';
 import { initHeadlineCarousel } from './scripts/headline-carousel';
 import { initExpressiveFloatingTOC } from './scripts/expressive-toc';
 import { initHeroTOC } from './scripts/hero-toc';
@@ -14,7 +13,7 @@ import { initScrollAnimations } from './scripts/scroll-animations';
 import { initSmartHeader } from './scripts/smart-header';
 import { initKeyboardShortcuts, initOverdriveScroll, initRippleEffect, initTooltips } from './scripts/ui-effects';
 import { initViewSwitcher } from './scripts/view-switcher';
-import { initTitleAutoFit } from './scripts/title-autofit';
+import { initHomeNewsImages } from './scripts/home-news-images';
 
 const optionalInitializers = [
     {
@@ -64,6 +63,11 @@ const optionalInitializers = [
         name: 'initSeriesToc',
         shouldRun: () => document.querySelector('.m3-series-toc__toggle'),
         load: () => import('./scripts/series-toc')
+    },
+    {
+        name: 'initProductCardPopovers',
+        shouldRun: () => document.querySelector('[data-product-download-info-toggle]'),
+        load: () => import('./scripts/product-card-popover')
     }
 ];
 
@@ -88,6 +92,38 @@ const scheduleOptionalInitializers = () => {
 
     window.setTimeout(runOptionalInitializers, 250);
 };
+
+let gsapReady = null;
+
+const ensureGsap = () => {
+    if (!gsapReady) {
+        gsapReady = import('./gsap').then(() => undefined).catch((error) => {
+            gsapReady = null;
+            console.error('Initializer failed: gsap', error);
+            throw error;
+        });
+    }
+
+    return gsapReady;
+};
+
+function scheduleCardMotion() {
+    if (!hasBelowFoldCardMotion()) return;
+
+    ensureGsap()
+        .then(() => initCardAnimations())
+        .catch((error) => {
+            console.error('Initializer failed: initCardAnimations', error);
+        });
+}
+
+function scheduleHeaderClockMotion() {
+    const clock = document.getElementById('m3-header-clock');
+    const isHomePage = document.body.classList.contains('home') || document.body.classList.contains('front-page');
+    if (!clock || isHomePage) return;
+
+    ensureGsap().catch(() => {});
+}
 
 function initColorModeLoader() {
     if (!document.querySelector('#theme-toggle, #m3-theme-toggle-handy, #m3-color-scheme-toggle, .m3-color-scheme-toggle, [data-color-toggle]')) return;
@@ -157,7 +193,7 @@ function initNodeLibraryQr() {
                 copyStatus.textContent = 'コピーしました';
             } catch (error) {
                 copyStatus.textContent = 'コピーできませんでした';
-                console.error('Node Library URL copy failed', error);
+                console.error('Luna Library URL copy failed', error);
             }
         };
 
@@ -173,7 +209,7 @@ function initNodeLibraryQr() {
                 if (!dialog.open) dialog.showModal();
                 status.hidden = false;
                 status.textContent = 'QRコードを生成できませんでした。';
-                console.error('Node Library QR generation failed', error);
+                console.error('Luna Library QR generation failed', error);
             } finally {
                 toggle.disabled = false;
                 toggle.removeAttribute('aria-busy');
@@ -340,7 +376,7 @@ function initNodeLibraryNintendoWarnings() {
         link.dataset.nodeLibraryNintendoReady = 'true';
         link.dataset.nodeLibraryPlatformArmed = 'false';
         link.dataset.nodeLibraryNintendoArmed = 'false';
-        link.setAttribute('aria-haspopup', 'true');
+        link.removeAttribute('aria-haspopup');
         link.setAttribute('aria-expanded', 'false');
 
         link.addEventListener('click', event => {
@@ -354,10 +390,10 @@ function initNodeLibraryNintendoWarnings() {
             }
         });
 
-        link.addEventListener('blur', () => {
-            window.setTimeout(() => {
-                if (!link.matches(':focus')) hideWarning(link);
-            }, 80);
+        link.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && (link.dataset.nodeLibraryPlatformArmed === 'true' || link.dataset.nodeLibraryNintendoArmed === 'true')) {
+                hideWarning(link);
+            }
         });
     });
 }
@@ -410,8 +446,21 @@ function initCategoryOverflowToggle() {
     });
 }
 
+function initNodeLibrarySalePriceAnimationLoader() {
+    if (!document.querySelector('[data-node-library-sale-anim]')) return;
+
+    import('./scripts/library-price-animation')
+        .then(module => {
+            module.initLibrarySaleAnimations();
+        })
+        .catch(e => {
+            console.error('Initializer failed: initLibrarySaleAnimations', e);
+        });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     const initializers = [
+        initHomeNewsImages,
         initSearchBar,
         initViewSwitcher,
         initColorModeLoader,
@@ -421,6 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         initNodeLibraryFilterNavigation,
         initNodeLibraryNintendoWarnings,
         initNodeLibrarySteamEmbedToggles,
+        initNodeLibrarySalePriceAnimationLoader,
         initExpressiveFloatingTOC,
         initHeroTOC,
         initFloatingActions,
@@ -431,12 +481,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         initRippleEffect,
         initReadingProgressSingleOnly,
         initSectionArchiveLinks,
+        initHomeDateTabs,
         initHeadlineCarousel,
         initArticleNavigation,
         initHeroInfoBubble,
         initScrollAnimations,
         initCategoryOverflowToggle,
-        initTitleAutoFit,
     ];
 
     initializers.forEach(init => {
@@ -447,5 +497,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
+    scheduleCardMotion();
+    scheduleHeaderClockMotion();
     scheduleOptionalInitializers();
 });

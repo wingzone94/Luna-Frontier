@@ -1,72 +1,4 @@
 /* --- Article Layout (2-Column with Sidebar) --- */
-/* --- Floating TOC Card (FAB Triggered) --- */
-.m3-floating-toc-card {
-    position: fixed;
-    bottom: 24px; /* ボタンと高さを揃える */
-    right: 90px; /* ボタンの左側に配置 */
-    width: 340px;
-    max-height: 70vh;
-    background: var(--md-sys-color-surface-container-high);
-    border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: 28px;
-    box-shadow: var(--m3-elevation-4);
-    z-index: 2000;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(30px) scale(0.9);
-    transform-origin: bottom right;
-    transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@media (max-width: 600px) {
-    .m3-floating-toc-card {
-        right: 16px;
-        left: 16px;
-        bottom: 88px; /* FABの上 */
-        width: auto;
-        max-height: 60vh;
-        transform: translateY(20px) scale(0.98);
-        transform-origin: bottom center;
-        border-radius: 32px;
-    }
-}
-
-.m3-floating-toc-card.is-active {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0) scale(1);
-}
-
-.m3-floating-toc-card__header {
-    padding: 16px 20px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-
-.m3-floating-toc-card__title {
-    font-size: 1rem;
-    font-weight: 700;
-    flex-grow: 1;
-}
-
-.m3-floating-toc-card__content {
-    padding: 16px;
-    overflow-y: auto;
-    flex-grow: 1;
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE/Edge */
-}
-
-.m3-floating-toc-card__content::-webkit-scrollbar {
-    display: none; /* Chrome/Safari */
-}
-
-
 /* --- TOC Card --- */
 .m3-toc-card {
     background: var(--md-sys-color-surface-container-low);
@@ -84,18 +16,6 @@
     font-weight: 800;
     margin: 0 0 16px 0;
     color: var(--md-sys-color-on-surface-variant);
-}
-
-.m3-toc-content {
-    max-height: 60vh;
-    overflow-y: auto;
-    font-size: 0.95rem;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-}
-
-.m3-toc-content::-webkit-scrollbar {
-    display: none;
 }
 
 /* TOC Dynamic Links */
@@ -124,7 +44,7 @@
 }
 
 .m3-related-posts__inner {
-    max-width: 500px;
+    max-width: var(--node-content-max, 864px);
     margin: 0 auto;
 }
 
@@ -140,8 +60,8 @@
 
 .m3-related-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
 }
 
 .m3-related-card {
@@ -153,15 +73,18 @@
     overflow: hidden;
     background: var(--md-sys-color-surface-container-lowest);
     border: 1px solid var(--md-sys-color-outline-variant);
-    transition: transform 0.3s var(--m3-motion-easing), box-shadow 0.3s ease;
+    border-block-start: 3px solid var(--node-article-accent, #FF9900);
+    transition: border-color 0.2s var(--m3-motion-easing), box-shadow 0.2s var(--m3-motion-easing);
 }
 
 .m3-related-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--m3-elevation-2);
+    border-color: color-mix(in srgb, var(--node-article-accent, #FF9900) 42%, var(--md-sys-color-outline-variant));
+    box-shadow: var(--m3-elevation-1);
 }
 
 .m3-related-card__image {
+    position: relative;
+    flex: 0 0 auto;
     aspect-ratio: 16 / 9;
     width: 100%;
     overflow: hidden;
@@ -169,6 +92,9 @@
 }
 
 .m3-related-card__image img {
+    position: absolute;
+    inset: 0;
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -176,7 +102,7 @@
 }
 
 .m3-related-card:hover .m3-related-card__image img {
-    transform: scale(1.05);
+    transform: none;
 }
 
 .m3-related-card__content {
@@ -199,6 +125,12 @@
     .m3-related-grid {
         grid-template-columns: 1fr;
         gap: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .m3-related-card {
+        transition: none;
     }
 }
 

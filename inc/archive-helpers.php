@@ -113,7 +113,7 @@ function node_get_archive_context() {
 }
 
 /**
- * Filter the Node Library archive by its saved content type.
+ * Filter the Luna Library archive by its saved content type.
  *
  * @param WP_Query $query Main query.
  * @return void
@@ -286,34 +286,98 @@ function node_get_adjacent_archive_month( $year, $month, $dir ) {
 	return null;
 }
 
-/**
- * Apply sort parameter on date archive queries.
- *
- * Accepted values for ?sort: date-desc (default), date-asc, modified-desc, modified-asc.
- */
-function node_date_archive_sort( $query ) {
-	if ( is_admin() || ! $query->is_main_query() || ! $query->is_date() ) {
-		return;
-	}
-
-	$sort = isset( $_GET['sort'] ) ? sanitize_key( $_GET['sort'] ) : '';
-
-	switch ( $sort ) {
-		case 'date-asc':
-			$query->set( 'orderby', 'date' );
-			$query->set( 'order', 'ASC' );
-			break;
-		case 'modified-desc':
-			$query->set( 'orderby', 'modified' );
-			$query->set( 'order', 'DESC' );
-			break;
-		case 'modified-asc':
-			$query->set( 'orderby', 'modified' );
-			$query->set( 'order', 'ASC' );
-			break;
+/** Treat an unfilled search limit as absent before the search plugin reads it. */
+function luna_frontier_normalize_empty_search_max( $query ) {
+	if ( ! is_admin() && $query->is_main_query() && $query->is_search()
+		&& isset( $_GET['m3_max'] ) && is_string( $_GET['m3_max'] )
+		&& '' === trim( wp_unslash( $_GET['m3_max'] ) ) ) {
+		unset( $_GET['m3_max'] );
 	}
 }
-add_action( 'pre_get_posts', 'node_date_archive_sort' );
+add_action( 'pre_get_posts', 'luna_frontier_normalize_empty_search_max', 0 );
+
+/** Keep article archives and search in a stable date order across pages. */
+function luna_frontier_sort_article_results( $query ) {
+	if ( is_admin() || ! $query->is_main_query() || ( ! $query->is_archive() && ! $query->is_search() ) || $query->is_post_type_archive( 'node_library' ) ) {
+		return;
+	}
+	$key = $query->is_search() ? 'm3_sort' : 'sort';
+	$value = isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? sanitize_key( wp_unslash( $_GET[ $key ] ) ) : '';
+	$descending = $query->is_search() ? 'newest' === $value : 'date-desc' === $value;
+	$order = $descending ? 'DESC' : 'ASC';
+	$query->set( 'orderby', array( 'date' => $order, 'ID' => $order ) );
+	$query->set( 'order', $order );
+	$query->set( 'ignore_sticky_posts', true );
+}
+add_action( 'pre_get_posts', 'luna_frontier_sort_article_results', 1000 );
+
+/** Use the current result pages for infinite scrolling on article listings. */
+function luna_frontier_enqueue_archive_flow() {
+	if ( ( ! is_archive() && ! is_search() ) || is_post_type_archive( 'node_library' ) ) {
+		return;
+	}
+	$path = get_theme_file_path( 'assets/js/luna-archive-flow.js' );
+	if ( ! is_file( $path ) ) {
+		return;
+	}
+	wp_dequeue_script( 'luna-flow-scroller' );
+	wp_dequeue_script( 'node-flow-scroller' );
+	wp_enqueue_script( 'luna-archive-flow', get_theme_file_uri( 'assets/js/luna-archive-flow.js' ), array(), (string) filemtime( $path ), true );
+	$css_path = get_theme_file_path( 'assets/css/luna-archive-flow.css' );
+	if ( is_file( $css_path ) ) {
+		wp_enqueue_style( 'luna-archive-flow', get_theme_file_uri( 'assets/css/luna-archive-flow.css' ), array(), (string) filemtime( $css_path ) );
+	}
+}
+add_action( 'wp_enqueue_scripts', 'luna_frontier_enqueue_archive_flow', 1000 );
+
+/** Preserve other GET filters when submitting a result sort form. */
+function luna_frontier_sort_hidden_fields( $excluded ) {
+	$allowed_keys = array(
+		's',
+		'm3_cat',
+		'm3_min',
+		'm3_max',
+		'm3_start_date',
+		'm3_end_date',
+		'm3_tag',
+		'm3_media_type',
+		'm3_platform',
+		'm3_sort',
+		'sort',
+		'cat',
+		'tag',
+		'author',
+		'm',
+		'year',
+		'monthnum',
+		'day',
+		'post_type',
+		'q',
+		'type',
+		'genre',
+		'platform',
+		'price_min',
+		'price_max',
+		'on_sale',
+		'sub',
+		'native',
+	);
+	$render = static function ( $name, $value ) use ( &$render ) {
+		if ( is_array( $value ) ) {
+			foreach ( $value as $key => $child ) {
+				$render( $name . '[' . $key . ']', $child );
+			}
+		} elseif ( is_scalar( $value ) ) {
+			printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $name ), esc_attr( wp_unslash( (string) $value ) ) );
+		}
+	};
+	foreach ( $_GET as $key => $value ) {
+		$key_str = (string) $key;
+		if ( in_array( $key_str, $allowed_keys, true ) && ! in_array( $key_str, $excluded, true ) ) {
+			$render( $key_str, $value );
+		}
+	}
+}
 
 /**
  * Merge default archive context with template overrides.

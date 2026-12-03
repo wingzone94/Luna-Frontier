@@ -10,51 +10,81 @@ declare(strict_types=1);
  * @package Node
  */
 
-/**
- * 1. 構造化データ (JSON-LD) の出力
- */
+/** Metadata from restricted content must not enter the public head, including with a password cookie. */
+function node_seo_is_private_view(): bool {
+    if ( is_preview() ) {
+        return true;
+    }
+    $post = get_queried_object();
+    return is_singular() && ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || '' !== $post->post_password );
+}
+
+/** Article and WebSite structured data for eligible public views. */
 function node_seo_json_ld() {
+    if ( node_seo_is_private_view() || is_feed() || is_404() ) {
+        return;
+    }
     $payloads = [];
 
-    // 1. Article Schema (Singular only)
-    if ( is_singular() ) {
-        $post_id = get_the_ID();
+    // Article applies to editorial posts. Pages and Library items have different semantics.
+    if ( is_singular() && ! is_singular( array( 'page', 'attachment', 'node_library' ) )
+        && is_post_type_viewable( get_post_type( get_queried_object_id() ) ) && ! apply_filters( 'node_seo_external_owns', false, 'Article' ) ) {
+        $post_id   = get_queried_object_id();
+        $canonical = wp_get_canonical_url( $post_id );
+        if ( ! $canonical ) {
+            return;
+        }
         $author_id = get_post_field( 'post_author', $post_id );
-        
-        $payloads[] = [
-            '@context' => 'https://schema.org',
-            '@type'    => 'Article',
+        $site_icon = get_site_icon_url();
+        $image_url = get_the_post_thumbnail_url( $post_id, 'large' ) ?: $site_icon;
+        $headline  = html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $excerpt   = trim( html_entity_decode( wp_strip_all_tags( (string) wp_trim_words( get_the_excerpt( $post_id ), 160 ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+
+        $publisher = [
+            '@type' => 'Organization',
+            'name'  => html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+        ];
+        if ( is_string( $site_icon ) && '' !== $site_icon ) {
+            $publisher['logo'] = [
+                '@type' => 'ImageObject',
+                'url'   => $site_icon,
+            ];
+        }
+
+        $article = [
+            '@context'         => 'https://schema.org',
+            '@type'            => 'Article',
             'mainEntityOfPage' => [
                 '@type' => 'WebPage',
-                '@id'   => wp_get_canonical_url( $post_id ) ?: get_permalink( $post_id ),
+                '@id'   => apply_filters( 'node_seo_fallback_canonical_url', $canonical ),
             ],
-            'headline' => get_the_title(),
-            'image'    => [ get_the_post_thumbnail_url( $post_id, 'large' ) ?: get_site_icon_url() ],
-            'datePublished' => get_the_date( 'c' ),
-            'dateModified'  => get_the_modified_date( 'c' ),
-            'author' => [
+            'headline'      => $headline,
+            'datePublished' => get_the_date( 'c', $post_id ),
+            'dateModified'  => get_the_modified_date( 'c', $post_id ),
+            'author'        => [
                 '@type' => 'Person',
                 'name'  => get_the_author_meta( 'display_name', $author_id ),
                 'url'   => get_author_posts_url( $author_id ),
             ],
-            'publisher' => [
-                '@type' => 'Organization',
-                'name'  => get_bloginfo( 'name' ),
-                'logo'  => [
-                    '@type' => 'ImageObject',
-                    'url'   => get_site_icon_url(),
-                ],
-            ],
-            'description' => wp_trim_words( get_the_excerpt(), 160 ),
+            'publisher'     => $publisher,
         ];
+
+        if ( is_string( $image_url ) && '' !== $image_url ) {
+            $article['image'] = [ $image_url ];
+        }
+        if ( '' !== $excerpt ) {
+            $article['description'] = $excerpt;
+        }
+
+        $payloads[] = $article;
     }
 
     // 2. WebSite Schema (Home page only)
-    if ( is_front_page() || is_home() ) {
+    if ( is_front_page() && ! is_paged() && (int) get_query_var( 'page' ) <= 1 && '' === node_current_custom_archive() && ! apply_filters( 'node_seo_external_owns', false, 'WebSite' ) ) {
         $payloads[] = [
             '@context' => 'https://schema.org',
             '@type'    => 'WebSite',
-            'name'     => get_bloginfo( 'name' ),
+            'name'     => html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
             'url'      => home_url( '/' ),
             // target は文字列ではなく EntryPoint で包む。
             // 素の文字列で書くと Google がテンプレートを普通のURLとみなして
@@ -74,10 +104,14 @@ function node_seo_json_ld() {
     }
 
     foreach ( $payloads as $payload ) {
-        echo "\n" . '<script type="application/ld+json">' . json_encode( $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+        $json = wp_json_encode( $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP );
+        if ( is_string( $json ) && '' !== $json ) {
+            echo "\n" . '<script type="application/ld+json">' . $json . '</script>' . "\n";
+        }
     }
 }
 add_action( 'wp_head', 'node_seo_json_ld' );
+add_action( 'node_seo_fallback_head', 'node_seo_json_ld' );
 
 /**
  * OpenSearch description document support.
@@ -130,8 +164,11 @@ add_action( 'template_redirect', 'node_maybe_render_opensearch_description', 0 )
  * 2. 標準メタディスクリプションの出力
  */
 function node_seo_meta_description() {
+    if ( apply_filters( 'node_seo_external_owns', false, 'description' ) || node_seo_is_private_view() ) {
+        return;
+    }
     if ( is_singular() ) {
-        $desc = get_the_excerpt();
+        $desc = get_the_excerpt( get_queried_object_id() );
 
         if ( is_singular( 'post' ) ) {
             $current_page = max( 1, (int) get_query_var( 'page' ) );
@@ -170,6 +207,7 @@ function node_seo_meta_description() {
     }
 }
 add_action( 'wp_head', 'node_seo_meta_description', 1 );
+add_action( 'node_seo_fallback_head', 'node_seo_meta_description' );
 
 /**
  * 3. パンくずリスト生成関数
@@ -193,23 +231,23 @@ function node_the_breadcrumbs() {
 
     if ( is_singular( 'node_library' ) ) {
         $library_url = get_post_type_archive_link( 'node_library' );
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
-        echo '<a itemprop="item" href="' . esc_url( $library_url ) . '"><span itemprop="name">Node Library</span></a>';
+        echo '<a itemprop="item" href="' . esc_url( $library_url ) . '"><span itemprop="name">Luna Library</span></a>';
         echo '<meta itemprop="position" content="2" /></li>';
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( get_the_title() ) . '</span>';
         echo '<meta itemprop="position" content="3" /></li>';
     } elseif ( is_singular() ) {
         $cat = node_get_primary_category();
         if ( $cat ) {
-            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
             echo '<li class="m3-breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
             echo '<a itemprop="item" href="' . esc_url( get_category_link( $cat->term_id ) ) . '"><span itemprop="name">' . esc_html( $cat->name ) . '</span></a>';
             echo '<meta itemprop="position" content="2" /></li>';
         }
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( get_the_title() ) . '</span>';
         echo '<meta itemprop="position" content="3" /></li>';
@@ -219,34 +257,34 @@ function node_the_breadcrumbs() {
         $m = (int) get_query_var( 'monthnum' );
         $d = (int) get_query_var( 'day' );
         if ( is_month() || is_day() ) {
-            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
             echo '<li class="m3-breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
             echo '<a itemprop="item" href="' . esc_url( get_year_link( $y ) ) . '"><span itemprop="name">' . esc_html( $y . '年' ) . '</span></a>';
             echo '<meta itemprop="position" content="' . $pos++ . '" /></li>';
         }
         if ( is_day() ) {
-            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+            echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
             echo '<li class="m3-breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
             echo '<a itemprop="item" href="' . esc_url( get_month_link( $y, $m ) ) . '"><span itemprop="name">' . esc_html( $m . '月' ) . '</span></a>';
             echo '<meta itemprop="position" content="' . $pos++ . '" /></li>';
         }
         $current_label = is_year() ? $y . '年' : ( is_month() ? $m . '月' : $d . '日' );
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( $current_label ) . '</span>';
         echo '<meta itemprop="position" content="' . $pos . '" /></li>';
     } elseif ( is_category() || is_tag() || is_tax() ) {
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( single_term_title( '', false ) ) . '</span>';
         echo '<meta itemprop="position" content="2" /></li>';
     } elseif ( is_post_type_archive() ) {
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( post_type_archive_title( '', false ) ) . '</span>';
         echo '<meta itemprop="position" content="2" /></li>';
     } elseif ( is_search() ) {
-        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined">chevron_right</span></li>';
+        echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">検索結果: ' . esc_html( get_search_query() ) . '</span>';
         echo '<meta itemprop="position" content="2" /></li>';

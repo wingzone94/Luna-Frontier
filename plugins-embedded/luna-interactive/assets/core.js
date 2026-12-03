@@ -104,13 +104,20 @@
     const numeric = labels.length > 1 && labels.every((label) =>
       label.trim() !== "" && Number.isFinite(Number(label))) &&
       labels.every((label, i) => i === 0 || Number(label) > Number(labels[i - 1]));
+    const values = datasets.flatMap((d) => d.data).filter((v) => v != null);
+    const battery = datasets.length === 1 && /電池残量|バッテリー|battery[_ ]?percent/i.test(datasets[0].label) &&
+      values.length > 0 && values.every((v) => v >= 0 && v <= 100);
+    const low = values.length ? Math.min(0, ...values) : 0;
+    const high = battery ? 100 : values.length ? Math.max(0, ...values) : 1;
     return {
       labels, datasets,
-      // 横軸の数値デフォルト: 項目名がすべて昇順の数値のときは数値軸（linear）にし、
-      // 時間間隔を座標に反映する。空欄・非数値が混ざる場合は従来どおり等間隔（category）。
+      xTitle: String(header[0] || ""),
+      yTitle: datasets.length === 1 ? datasets[0].label : "",
       xScale: numeric ? "linear" : "category",
       xMin: numeric ? Math.min(...labels.map(Number)) : undefined,
       xMax: numeric ? Math.max(...labels.map(Number)) : undefined,
+      yMin: battery ? 0 : low,
+      yMax: high > low ? high : low + 1,
     };
   }
   function isoDate(s) {
@@ -253,6 +260,7 @@
     const limited = !pie && (yMin != null || yMax != null);
     const dense = (spec.labels || []).length > 48;
     const yScale = {
+      title: { display: !!spec.yTitle, text: spec.yTitle, color: colors.muted },
       beginAtZero: !limited,
       grace: !limited && autoYMax == null ? "6%" : 0,
       ticks: {
@@ -356,7 +364,8 @@
                 return (spec.xTitle ? spec.xTitle + ": " : "") + String(label ?? "");
               },
               label(ctx) {
-                const name = ctx.dataset?.label || "";
+                const name = !pie && spec.datasets.length === 1 && spec.yTitle
+                  ? spec.yTitle : ctx.dataset?.label || "";
                 const src = ctx.dataset?.sourceData
                   ? ctx.dataset.sourceData[ctx.dataIndex]
                   : ctx.raw;

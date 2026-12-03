@@ -1,4 +1,4 @@
-/* Luna Interactive 1.4.0 — shared data and chart logic, GPL-2.0-or-later.
+/* Luna Interactive 1.5.0 — shared data and chart logic, GPL-2.0-or-later.
    Series palette is intentionally separate from the Luna Frontier brand orange. */
 (function (root) {
   "use strict";
@@ -32,7 +32,7 @@
       throw new Error("数値は±1,000兆の範囲にしてください。");
     return n;
   }
-  function csv(text) {
+  function csv(text, delimiter = ",") {
     text = text.replace(/^\uFEFF/, "");
     const rows = [];
     let row = [],
@@ -57,11 +57,11 @@
         quoted = true;
         continue;
       }
-      if (c === "," || c === "\n" || c === "\r") {
+      if (c === delimiter || c === "\n" || c === "\r") {
         row.push(cell);
         cell = "";
         closed = false;
-        if (c !== ",") {
+        if (c !== delimiter) {
           rows.push(row);
           row = [];
           if (c === "\r" && text[i + 1] === "\n") i++;
@@ -101,7 +101,24 @@
         }
       }),
     }));
-    return { labels, datasets };
+    const numeric = labels.length > 1 && labels.every((label) =>
+      label.trim() !== "" && Number.isFinite(Number(label))) &&
+      labels.every((label, i) => i === 0 || Number(label) > Number(labels[i - 1]));
+    const values = datasets.flatMap((d) => d.data).filter((v) => v != null);
+    const battery = datasets.length === 1 && /電池残量|バッテリー|battery[_ ]?percent/i.test(datasets[0].label) &&
+      values.length > 0 && values.every((v) => v >= 0 && v <= 100);
+    const low = values.length ? Math.min(0, ...values) : 0;
+    const high = battery ? 100 : values.length ? Math.max(0, ...values) : 1;
+    return {
+      labels, datasets,
+      xTitle: String(header[0] || ""),
+      yTitle: datasets.length === 1 ? datasets[0].label : "",
+      xScale: numeric ? "linear" : "category",
+      xMin: numeric ? Math.min(...labels.map(Number)) : undefined,
+      xMax: numeric ? Math.max(...labels.map(Number)) : undefined,
+      yMin: battery ? 0 : low,
+      yMax: high > low ? high : low + 1,
+    };
   }
   function isoDate(s) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -141,6 +158,7 @@
         return true;
       });
     return {
+      ...spec,
       type: spec.type,
       labels: indices.map((i) => spec.labels[i]),
       datasets: selected.map((j) => ({
@@ -183,6 +201,16 @@
     if (isoDate(s)) return Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10));
     return s.length > 10 ? s.slice(0, 9) + "…" : s;
   }
+  function niceCeiling(value) {
+    // 縦軸の自動上限を「キリの良い刻み」に切り上げる（例: 37→40、88→100、100→100）。
+    // およそ6分割になる刻みを採用し、tick生成（maxTicksLimit 6）と喧嘩しない。
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const raw = value / 6;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+    const digits = Math.ceil(raw / magnitude - 1e-9);
+    const step = (digits <= 1 ? 1 : digits <= 2 ? 2 : digits <= 5 ? 5 : 10) * magnitude;
+    return Math.ceil(value / step - 1e-9) * step;
+  }
   function themeColors(dark) {
     return dark
       ? {
@@ -214,13 +242,27 @@
     const dark = !!opt.dark;
     const colors = opt.colors || themeColors(dark);
     const pie = spec.type === "pie";
-    const yMin = finiteOrNull(opt.yMin);
-    const yMax = finiteOrNull(opt.yMax);
+    const yMin = finiteOrNull(opt.yMin ?? spec.yMin);
+    const yMax = finiteOrNull(opt.yMax ?? spec.yMax);
+    // 縦軸上限の未設定時（yMin/yMax の明示設定がない場合のみ従来動作）は、
+    // データ最大値をキリの良い天井に丸めて渡す（grace由来の150など誇張表示を防ぐ）。
+    const dataMax = !pie
+      ? (spec.datasets || []).reduce((max, d) => {
+          const values = (d.data || []).filter((v) => v != null);
+          return values.length ? Math.max(max, ...values) : max;
+        }, -Infinity)
+      : null;
+    const autoYMax = !pie && yMax == null && Number.isFinite(dataMax) && dataMax > 0
+      ? niceCeiling(dataMax)
+      : null;
+    const numericX = !pie && spec.xScale === "linear" && spec.labels.every((label) =>
+      String(label).trim() !== "" && Number.isFinite(Number(label)));
     const limited = !pie && (yMin != null || yMax != null);
     const dense = (spec.labels || []).length > 48;
     const yScale = {
+      title: { display: !!spec.yTitle, text: spec.yTitle, color: colors.muted },
       beginAtZero: !limited,
-      grace: limited ? 0 : "6%",
+      grace: !limited && autoYMax == null ? "6%" : 0,
       ticks: {
         color: colors.muted,
         maxTicksLimit: 6,
@@ -234,6 +276,7 @@
     };
     if (yMin != null) yScale.min = yMin;
     if (yMax != null) yScale.max = yMax;
+    else if (autoYMax != null) yScale.max = autoYMax;
     return {
       type: spec.type || "bar",
       data: {
@@ -250,7 +293,7 @@
             label: d.label,
             data: pie
               ? d.data.map((v) => (v == null || v < 0 ? null : v))
-              : d.data,
+              : numericX ? d.data.map((y, index) => ({ x: Number(spec.labels[index]), y })) : d.data,
             sourceData: d.data,
             backgroundColor: sliceColors,
             borderColor: pie ? (opt.plotColor || colors.pointStroke) : color,
@@ -290,7 +333,8 @@
         },
         interaction: {
           mode: "nearest",
-          intersect: true,
+          intersect: !numericX,
+          axis: numericX ? "x" : "xy",
         },
         layout: { padding: pie ? 2 : { top: 12, right: 12, bottom: 4, left: 4 } },
         plugins: {
@@ -315,11 +359,13 @@
             titleMarginBottom: 2,
             callbacks: {
               title(items) {
-                const label = items[0] ? items[0].label : "";
-                return String(label ?? "");
+                const item = items[0];
+                const label = item ? (numericX ? spec.labels[item.dataIndex] : item.label) : "";
+                return (spec.xTitle ? spec.xTitle + ": " : "") + String(label ?? "");
               },
               label(ctx) {
-                const name = ctx.dataset?.label || "";
+                const name = !pie && spec.datasets.length === 1 && spec.yTitle
+                  ? spec.yTitle : ctx.dataset?.label || "";
                 const src = ctx.dataset?.sourceData
                   ? ctx.dataset.sourceData[ctx.dataIndex]
                   : ctx.raw;
@@ -344,6 +390,10 @@
           ? {}
           : {
               x: {
+                type: numericX ? "linear" : "category",
+                ...(numericX && finiteOrNull(spec.xMin) != null ? { min: Number(spec.xMin) } : {}),
+                ...(numericX && finiteOrNull(spec.xMax) != null ? { max: Number(spec.xMax) } : {}),
+                title: { display: !!spec.xTitle, text: spec.xTitle, color: colors.muted },
                 ticks: {
                   color: colors.muted,
                   maxRotation: 0,
@@ -351,6 +401,7 @@
                   autoSkipPadding: 10,
                   maxTicksLimit: (spec.labels || []).length > 14 ? 8 : 12,
                   callback(value) {
+                    if (numericX) return formatAxis(Number(value));
                     const label = this.getLabelForValue
                       ? this.getLabelForValue(value)
                       : value;
@@ -396,6 +447,7 @@
     formatAxis,
     formatTickLabel,
     themeColors,
+    niceCeiling,
   };
   if (typeof module !== "undefined") module.exports = root.LunaGraph;
 })(typeof window === "undefined" ? globalThis : window);

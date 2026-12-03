@@ -68,8 +68,10 @@ class Node_Native_App_Test extends WP_UnitTestCase {
 	}
 
 	public function test_contact_page_markup_is_not_rewritten_by_theme_templates(): void {
-		$header = (string) file_get_contents( dirname( __DIR__ ) . '/header.php' );
-		$this->assertStringContainsString( 'node_is_native_app()', $header );
+		$root   = dirname( __DIR__ );
+		$header = (string) file_get_contents( $root . '/header.php' );
+		$legacy = (string) file_get_contents( $root . '/template-parts/legacy/header.php' );
+		$this->assertStringContainsString( 'node_is_native_app()', $header . $legacy );
 		$this->assertFalse( node_native_app_resolve_mode( '1', null, false, true ) );
 	}
 
@@ -96,12 +98,13 @@ class Node_Native_App_Test extends WP_UnitTestCase {
 		$root   = dirname( __DIR__ );
 		$footer = (string) file_get_contents( $root . '/footer.php' );
 		$single = (string) file_get_contents( $root . '/single.php' );
+		$inline = (string) file_get_contents( $root . '/template-parts/single/inline-toc.php' );
 		$toc    = (string) file_get_contents( $root . '/template-parts/single/toc.php' );
 		$share  = (string) file_get_contents( $root . '/template-parts/single/footer.php' );
 
 		$this->assertStringContainsString( 'floating-actions', $footer );
 		$this->assertStringContainsString( '$node_native_app', $footer );
-		$this->assertStringContainsString( 'id="m3-inline-toc"', $single );
+		$this->assertStringContainsString( 'id="m3-inline-toc"', $single . $inline );
 		$this->assertStringContainsString( 'template-parts/single/related', $single );
 		$this->assertStringContainsString( 'm3-article-toc-data', $toc );
 		$this->assertStringContainsString( 'node_is_native_app()', $share );

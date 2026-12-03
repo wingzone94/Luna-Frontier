@@ -18,8 +18,8 @@ function node_add_admin_menu() {
     // 「設定」配下に埋もれていたが、AI・外部連携と並ぶ運営の入口なので
     // ダッシュボードのトップレベルへ独立させる（1.3）
     $page = add_menu_page(
-        'Node Settings',
-        'Node Settings',
+        'Luna Settings',
+        'Luna Settings',
         'manage_options',
         'luminous-settings',
         'node_render_settings_page',
@@ -27,10 +27,10 @@ function node_add_admin_menu() {
         58 // 「外観」の少し上（プラグインの並びと衝突しにくい位置）
     );
 
-    // 親と同じスラッグの子を先頭に置き、サブメニュー名が「Node Settings」の重複表示になるのを避ける
+    // 親と同じスラッグの子を先頭に置き、サブメニュー名が「Luna Settings」の重複表示になるのを避ける
     add_submenu_page(
         'luminous-settings',
-        'Node Settings',
+        'Luna Settings',
         'テーマ設定',
         'manage_options',
         'luminous-settings',
@@ -44,6 +44,29 @@ function node_add_admin_menu() {
 add_action( 'admin_menu', 'node_add_admin_menu' );
 
 /**
+ * register_setting 用の名前付きサニタイズコールバック。
+ *
+ * settings API の管理方向の関数であり、プレフィックス規約（node_）に従う。
+ * 開示文言は入力が input type=text の単一行のため、HTMLを保存しない単一行版を使う。
+ */
+
+function node_sanitize_checkbox_flag( $value ): string {
+	return '1' === (string) $value ? '1' : '0';
+}
+
+function node_sanitize_single_line_text( $value ): string {
+	return sanitize_text_field( wp_unslash( (string) $value ) );
+}
+
+function node_sanitize_disclosure_text( $value ): string {
+	return node_sanitize_single_line_text( $value );
+}
+
+function node_sanitize_attachment_id( $value ): int {
+	return absint( $value );
+}
+
+/**
  * Register Settings
  */
 function node_register_settings() {
@@ -52,16 +75,30 @@ function node_register_settings() {
     // register_setting( 'node_settings_group', 'node_gemini_api_key' );
     // register_setting( 'node_settings_group', 'node_gemini_model' );
 
-    // --- ライブラリ設定 (Node Library) ---
-    register_setting( 'node_settings_group', 'node_library_auto_insert' );
-    register_setting( 'node_settings_group', 'node_library_header_text' );
-    register_setting( 'node_settings_group', 'node_library_button_text' );
+    // --- ライブラリ設定 (Luna Library) ---
+    register_setting( 'node_settings_group', 'node_library_auto_insert', array(
+        'sanitize_callback' => 'node_sanitize_checkbox_flag',
+    ) );
+    register_setting( 'node_settings_group', 'node_library_header_text', array(
+        'sanitize_callback' => 'node_sanitize_single_line_text',
+    ) );
+    register_setting( 'node_settings_group', 'node_library_button_text', array(
+        'sanitize_callback' => 'node_sanitize_single_line_text',
+    ) );
 
     // --- 商品リンク設定 (Nexus) ---
-    register_setting( 'node_settings_group', 'luminous_nexus_amazon_id' );
-    register_setting( 'node_settings_group', 'luminous_nexus_rakuten_id' );
-    register_setting( 'node_settings_group', 'luminous_nexus_disclosure_amazon' );
-    register_setting( 'node_settings_group', 'luminous_nexus_disclosure_rakuten' );
+    register_setting( 'node_settings_group', 'luminous_nexus_amazon_id', array(
+        'sanitize_callback' => 'node_sanitize_single_line_text',
+    ) );
+    register_setting( 'node_settings_group', 'luminous_nexus_rakuten_id', array(
+        'sanitize_callback' => 'node_sanitize_single_line_text',
+    ) );
+    register_setting( 'node_settings_group', 'luminous_nexus_disclosure_amazon', array(
+        'sanitize_callback' => 'node_sanitize_disclosure_text',
+    ) );
+    register_setting( 'node_settings_group', 'luminous_nexus_disclosure_rakuten', array(
+        'sanitize_callback' => 'node_sanitize_disclosure_text',
+    ) );
     
     // --- X (Twitter) 連携設定 ---
     // node-connect プラグイン（設定 → 外部連携）へ移設。オプション名は node_x_* のまま互換維持。
@@ -76,9 +113,15 @@ function node_register_settings() {
     ) );
 
     // --- OGP設定 ---
-    register_setting( 'node_settings_group', 'node_ogp_enabled' );
-    register_setting( 'node_settings_group', 'node_ogp_bg_id' );
-    register_setting( 'node_settings_group', 'node_ogp_logo_id' );
+    register_setting( 'node_settings_group', 'node_ogp_enabled', array(
+        'sanitize_callback' => 'node_sanitize_checkbox_flag',
+    ) );
+    register_setting( 'node_settings_group', 'node_ogp_bg_id', array(
+        'sanitize_callback' => 'node_sanitize_attachment_id',
+    ) );
+    register_setting( 'node_settings_group', 'node_ogp_logo_id', array(
+        'sanitize_callback' => 'node_sanitize_attachment_id',
+    ) );
 
     // --- Google 優先ソース CTA ---
     register_setting( 'node_settings_group', 'node_preferred_source_enabled', array(
@@ -124,7 +167,7 @@ add_action( 'admin_init', 'node_register_settings' );
 function node_render_settings_page() {
     ?>
     <div class="wrap">
-        <h1 style="margin-bottom: 30px;">Luminous Core テーマ設定</h1>
+        <h1 style="margin-bottom: 30px;">Luna Frontier テーマ設定</h1>
         <form method="post" action="options.php">
             <?php
             settings_fields( 'node_settings_group' );
@@ -224,13 +267,14 @@ function node_render_settings_page() {
             <!-- ライブラリ設定 -->
             <div class="m3-admin-card" style="background: #fff; padding: 25px; border-radius: 16px; margin-bottom: 25px; border: 1px solid #e0e0e0; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
                 <h2 style="margin-top: 0; color: #FF9900; display: flex; align-items: center; gap: 10px;">
-                    <span class="dashicons dashicons-database"></span> ライブラリ設定 (Node Library)
+                    <span class="dashicons dashicons-database"></span> ライブラリ設定 (Luna Library)
                 </h2>
                 <table class="form-table">
                     <tr valign="top">
                         <th scope="row">自動表示の有効化</th>
                         <td>
                             <?php $auto_insert = get_option( 'node_library_auto_insert', '1' ); ?>
+                            <input type="hidden" name="node_library_auto_insert" value="0" />
                             <label>
                                 <input type="checkbox" name="node_library_auto_insert" value="1" <?php checked( $auto_insert, '1' ); ?> />
                                 ライターエリアの下に「ゲーム・アプリ情報」を自動で表示する
@@ -301,6 +345,7 @@ function node_render_settings_page() {
                         <th scope="row">自動生成を有効にする</th>
                         <td>
                             <label>
+                                <input type="hidden" name="node_ogp_enabled" value="0" />
                                 <input type="checkbox" name="node_ogp_enabled" value="1" <?php checked( get_option( 'node_ogp_enabled' ), '1' ); ?> />
                                 記事保存時にOGP画像を自動生成する
                             </label>
@@ -391,31 +436,9 @@ function node_render_settings_page() {
                 </table>
             </div>
 
-            <!-- テーマのアップデート -->
-            <div class="m3-admin-card" style="background: #fff; padding: 25px; border-radius: 16px; margin-bottom: 25px; border: 1px solid #e0e0e0; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-                <h2 style="margin-top: 0; color: #FF9900; display: flex; align-items: center; gap: 10px;">
-                    <span class="dashicons dashicons-update"></span> テーマのアップデート
-                </h2>
-                <p class="description">Luna Frontier 2.0 正式版へ移行します。記事・設定と現在のテーマディレクトリを維持して、テーマ本体を置き換えます。事前にバックアップしてください。</p>
-                
-                <div id="luminous-update-info" style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
-                    <p>現在のバージョン: <strong>v<?php echo esc_html( node_get_theme_version() ); ?></strong></p>
-                    <?php $node_build_info = function_exists( 'node_get_build_info' ) ? node_get_build_info() : null; ?>
-                    <p>現在のビルド: <strong><?php echo esc_html( $node_build_info['build_id'] ?? '不明（build.json なし）' ); ?></strong></p>
-                    <p class="description">フッター表示（v<?php echo esc_html( node_get_theme_version() ); ?>）と同じ style.css の Version を参照しています。更新先は Luna Frontier の正式版です。</p>
-                    <div id="update-check-result"></div>
-                </div>
-
-                <button type="button" id="luminous-check-update" class="button button-secondary">アップデートを確認</button>
-                <button type="button" id="luminous-install-update" class="button button-primary" style="display:none;">最新版をインストール</button>
-                
-                <div id="update-progress-container" style="display:none; margin-top: 20px;">
-                    <div style="width: 100%; background: #eee; border-radius: 10px; height: 10px; overflow: hidden;">
-                        <div id="update-progress-bar" style="width: 0%; height: 100%; background: #FF9900; transition: width 0.3s ease;"></div>
-                    </div>
-                    <p id="update-status-text" style="margin-top: 10px; font-weight: bold;"></p>
-                </div>
-            </div>
+            <?php if ( current_user_can( 'update_themes' ) ) : ?>
+                <p><a href="<?php echo esc_url( self_admin_url( 'update-core.php' ) ); ?>">WordPress の更新画面でテーマの更新を確認</a></p>
+            <?php endif; ?>
 
             <?php submit_button('すべての設定を保存'); ?>
 
@@ -445,93 +468,6 @@ function node_render_settings_page() {
                     });
                 }
 
-                // --- テーマアップデート機能 ---
-                $('#luminous-check-update').on('click', function() {
-                    var btn = $(this);
-                    btn.prop('disabled', true).text('確認中...');
-                    $('#update-check-result').html('');
-
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        data: {
-                            action: 'luminous_check_update',
-                            nonce: '<?php echo wp_create_nonce("luminous_update_nonce"); ?>'
-                        },
-                        success: function(response) {
-                            btn.prop('disabled', false).text('アップデートを確認');
-                            if (response.success) {
-                                var remote = response.data.remote_version;
-                                var local = response.data.local_version;
-                                if (response.data.update_available) {
-                                    $('#update-check-result').html('<p style="color: #FF9900; font-weight: bold;">Luna Frontier (v' + remote + ') へ移行できます。</p>');
-                                    $('#luminous-install-update').text('Luna Frontier に移行').show();
-                                } else if (response.data.install_available) {
-                                    if (response.data.build_update_available) {
-                                        $('#update-check-result').html('<p style="color: #FF9900; font-weight: bold;">同一バージョン (v' + local + ') の新しいビルドが配信されています。<br>配信中: ' + response.data.remote_build + '<br>インストール済み: ' + (response.data.local_build || '不明') + '</p>');
-                                        $('#luminous-install-update').text('新しいビルドを再インストール').show();
-                                    } else if (response.data.remote_build && response.data.local_build && response.data.remote_build === response.data.local_build) {
-                                        $('#update-check-result').html('<p style="color: #4CAF50;">最新バージョン・最新ビルドです (v' + local + ' / ' + response.data.local_build + ')。同じバージョンを再インストールできます。</p>');
-                                        $('#luminous-install-update').text('同じバージョンを再インストール').show();
-                                    } else {
-                                        $('#update-check-result').html('<p style="color: #4CAF50;">最新バージョンです (v' + local + ')。ビルド比較は利用できません（配信側またはインストール側に build.json がありません）。同じバージョンを再インストールできます。</p>');
-                                        $('#luminous-install-update').text('同じバージョンを再インストール').show();
-                                    }
-                                } else {
-                                    $('#update-check-result').html('<p style="color: #4CAF50;">最新バージョンです (v' + local + ')。</p>');
-                                    $('#luminous-install-update').hide();
-                                }
-                            } else {
-                                $('#update-check-result').html('<p style="color: #f44336;">エラー: ' + response.data + '</p>');
-                            }
-                        },
-                        error: function() {
-                            btn.prop('disabled', false).text('アップデートを確認');
-                            $('#update-check-result').html('<p style="color: #f44336;">ネットワークエラーが発生しました。</p>');
-                        }
-                    });
-                });
-
-                $('#luminous-install-update').on('click', function() {
-                    if (!confirm('Luna Frontier 2.0 に移行しますか？\n記事・設定を保持し、現在のテーマファイルを置き換えます。バックアップ済みであることを確認してください。')) return;
-
-                    var btn = $(this);
-                    btn.prop('disabled', true);
-                    $('#luminous-check-update').hide();
-                    $('#update-progress-container').show();
-                    
-                    updateStatus('最新版のダウンロードを開始しています...', 20);
-
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        data: {
-                            action: 'luminous_install_update',
-                            nonce: '<?php echo wp_create_nonce("luminous_update_nonce"); ?>'
-                        },
-                        success: function(response) {
-                            if (response.success) {
-                                var installedBuild = (response.data && response.data.installed_build) ? '（ビルド: ' + response.data.installed_build + '）' : '';
-                                updateStatus('インストール完了！' + installedBuild + ' ページをリロードします...', 100);
-                                setTimeout(function() {
-                                    location.reload();
-                                }, 2500);
-                            } else {
-                                updateStatus('エラー: ' + response.data, 0);
-                                btn.prop('disabled', false);
-                            }
-                        },
-                        error: function() {
-                            updateStatus('インストール中に致命的なエラーが発生しました。', 0);
-                            btn.prop('disabled', false);
-                        }
-                    });
-                });
-
-                function updateStatus(text, progress) {
-                    $('#update-status-text').text(text);
-                    $('#update-progress-bar').css('width', progress + '%');
-                }
             });
             </script>
         </form>

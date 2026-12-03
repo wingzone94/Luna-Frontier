@@ -26,6 +26,7 @@ if ( false !== strpos( $list_class, 'm3-post-grid--2col-list' ) ) {
 	$grid_bem_classes[] = 'l-card-grid--two-column-list';
 }
 ?>
+<?php get_template_part( 'template-parts/archive/sort' ); ?>
 <section class="m3-archive-feed <?php echo esc_attr( $wrapper_class ); ?>" aria-label="<?php echo esc_attr( $feed_label ); ?>">
 	<?php if ( have_posts() ) : ?>
 		<div class="l-card-grid m3-post-grid m3-archive-post-grid">
@@ -48,7 +49,7 @@ if ( false !== strpos( $list_class, 'm3-post-grid--2col-list' ) ) {
 		<div class="m3-no-results m3-archive-no-results">
 			<div class="m3-no-results__inner">
 				<div class="m3-no-results__icon">
-					<span class="material-symbols-outlined">inbox</span>
+					<span class="material-symbols-outlined" data-icon="inbox"></span>
 				</div>
 				<p class="m3-no-results__text"><?php echo esc_html( $empty_message ); ?></p>
 			</div>

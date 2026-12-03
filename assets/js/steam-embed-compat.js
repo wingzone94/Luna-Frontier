@@ -5,7 +5,7 @@
 
 	wp.domReady( function () {
 		var existing = wp.blocks.getBlockType( 'node/embed' );
-		if ( ! existing || String( existing.title ).indexOf( 'Steam' ) !== -1 ) { return; }
+		if ( ! existing || String( existing.title ).indexOf( 'Luna埋め込み' ) !== -1 ) { return; }
 
 		var el = wp.element.createElement;
 		var Fragment = wp.element.Fragment;
@@ -61,7 +61,7 @@
 			);
 			var message = hasError ? el( 'p', { style: { color: '#cc1818' } }, __( '対応する埋め込み URL を入力してください。', 'luminous-blocks' ) ) : null;
 			if ( ! url ) {
-				return el( Placeholder, { icon: 'embed-generic', label: __( 'Node 埋め込み（X / YouTube / Google マップ / Steam）', 'luminous-blocks' ) }, form, message );
+				return el( Placeholder, { icon: 'embed-generic', label: __( 'Luna埋め込み', 'luminous-blocks' ) }, form, message );
 			}
 			return el( Fragment, null,
 				el( 'iframe', { src: 'https://store.steampowered.com/widget/' + steamId( url ) + '/', title: 'Steam Store Widget', loading: 'lazy', width: 646, height: 190, style: { display: 'block', width: '100%', maxWidth: '646px', border: 0 } } ),
@@ -71,7 +71,7 @@
 
 		wp.blocks.unregisterBlockType( 'node/embed' );
 		wp.blocks.registerBlockType( 'node/embed', Object.assign( {}, existing, {
-			title: __( 'Node 埋め込み（X / YouTube / Google マップ / Steam）', 'luminous-blocks' ),
+			title: __( 'Luna埋め込み', 'luminous-blocks' ),
 			description: __( 'X(Twitter)・YouTube・Google マップ・Steam の URL を埋め込み表示します。', 'luminous-blocks' ),
 			keywords: ( existing.keywords || [] ).concat( [ 'steam' ] ),
 			edit: Edit,

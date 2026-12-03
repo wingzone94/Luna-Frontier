@@ -4,9 +4,9 @@ declare(strict_types=1);
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class Node_Image_Repair {
-	const JOB = 'node_image_repair_job';
-	const PREFIX = 'node_ir_';
-	const ACTION = 'node_image_repair';
+	const JOB = 'luna_image_repair_job';
+	const PREFIX = 'luna_ir_';
+	const ACTION = 'luna_image_repair';
 	private static int $lock_connection = 0;
 
 	/** Session-owned database lock: disconnect/crash releases it, never expires mid-write.
@@ -368,3 +368,9 @@ add_filter( 'wp_delete_file', static function ( $file ) {
 
 // Older standalone versions expose this option but no filter for old derivative deletion.
 add_filter( 'pre_option_node_ic_keep_original', static fn() => '1' );
+
+// Neutralize destructive retries queued before switching from Node 1.4.1.
+add_action( 'node_featured_webp_retry_delete', static function ( $id ): void {
+	delete_post_meta( (int) $id, '_node_featured_webp_pending_delete' );
+	delete_post_meta( (int) $id, '_node_featured_webp_delete_attempts' );
+} );

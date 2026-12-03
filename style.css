@@ -1,14 +1,17 @@
 /*
-Theme Name: Node
+Theme Name: Luna Frontier
 Theme URI: https://luminous-core.net/
 Author: Luminous Core Teams
 Author URI: https://luminous-core.net/
-Description: Luminous Core
-Version: 2.0.3
+Description: Luna Frontier for Luminous Core. Independent theme descended from Node 1.x. Not a child theme.
+Version: 2.0.7
+Requires PHP: 8.1
+Update URI: https://github.com/wingzone94/Luna-Frontier
 Text Domain: node
 */
 
-/* 
-  Vite/SCSS compiled styles are imported in the theme's enqueue functions, 
-  but WordPress still requires this style.css for theme metadata.
+/*
+    Vite/SCSS compiled styles are imported in the theme's enqueue functions,
+    but WordPress still requires this style.css for theme metadata.
+    Do not add a Template header. Luna Frontier does not use a parent theme.
 */

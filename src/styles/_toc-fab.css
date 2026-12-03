@@ -19,44 +19,46 @@
     }
 }
 
-@media (max-width: 1000px) {
-    .m3-action-stack {
-        bottom: calc(24px + env(safe-area-inset-bottom)) !important;
-        right: 16px !important;
-    }
+:where(html.lf-tablet-pc) .m3-sticky-toc {
+    bottom: 104px !important;
+    right: 24px !important;
+    width: 320px !important;
+}
 
-    .m3-action-stack.is-singular #m3-back-to-top {
+:where(html.lf-tablet-pc) .m3-action-stack.is-singular .m3-fab {
+    opacity: 1;
+    visibility: visible;
+    transform: scale(1);
+}
+
+@media (max-width: 1000px) {
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.is-singular #m3-back-to-top {
         display: flex !important;
         opacity: 1;
         visibility: visible;
         transform: scale(1);
     }
 
-    .m3-action-stack.is-singular #m3-toc-trigger {
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.is-singular #m3-toc-trigger {
         display: none !important;
         opacity: 0 !important;
         visibility: hidden !important;
         pointer-events: none !important;
     }
 
+    /* 非表示の TOP が場所を占めると目次ボタンがパネルへ重なるため、開いている間は詰める。 */
+    :where(html:not(.lf-tablet-pc)) body.is-active-toc .m3-action-stack #m3-back-to-top {
+        display: none !important;
+    }
+
     /* ヒーロー統合目次（hero-toc.js）がヒーロー通過を検知したら、
-     * モバイルでも目次FABを解放して追従導線を引き継ぐ。 */
-    body.is-hero-passed .m3-action-stack.is-singular #m3-toc-trigger {
+     * モバイルでも目次FABを解放して追従導線を引き継ぐ（折りたたみ中は除く）。 */
+    :where(html:not(.lf-tablet-pc)) body.is-hero-passed .m3-action-stack.is-singular:not(.is-collapsed) #m3-toc-trigger.toc-ready {
         display: flex !important;
         opacity: 1 !important;
         visibility: visible !important;
         transform: scale(1) !important;
         pointer-events: auto !important;
-    }
-}
-
-@media (max-width: 1000px) {
-    body.is-luna-chart-visible .m3-action-stack.is-singular #m3-back-to-top,
-    body.is-luna-chart-visible .m3-action-stack.is-singular #m3-toc-trigger {
-        opacity: 0 !important;
-        visibility: hidden !important;
-        pointer-events: none !important;
-        transform: scale(.8) !important;
     }
 }
 
@@ -72,19 +74,18 @@ body.is-active-toc .m3-action-stack .m3-fab:not(#m3-toc-trigger) {
 
 /* ===== Floating TOC (Expressive) ===== */
 
-/* 追従目次はプライマリカテゴリ由来の動的カラー（--md-sys-color-primary-*）に
- * 同期させず、常にデフォルトのブランド配色（#FF9900系）を使う。
- * 値は inc/utilities.php node_generate_m3_colors() のデフォルトシード算出結果と同一。 */
+/* 追従目次はヘッダー/フッターのブランド色ではなく、記事領域の操作として
+ * neutral surface と記事アクセントの active indicator に寄せる。 */
 #m3-sticky-toc {
-    --toc-primary: #FF9900;
-    --toc-primary-container: #ffe0b3;
-    --toc-on-primary-container: #2b1700;
+    --toc-primary: color-mix(in srgb, var(--node-article-accent, #FF9900) 48%, var(--md-sys-color-on-surface));
+    --toc-primary-container: color-mix(in srgb, var(--node-article-accent-container, #fedcbe) 44%, var(--md-sys-color-surface-container-high));
+    --toc-on-primary-container: var(--md-sys-color-on-surface);
 }
 
 [data-theme="dark"] #m3-sticky-toc {
-    --toc-primary: #ffb85d;
-    --toc-primary-container: #86550c;
-    --toc-on-primary-container: #ffffff;
+    --toc-primary: color-mix(in srgb, var(--node-article-accent, #ffb85d) 62%, var(--md-sys-color-on-surface));
+    --toc-primary-container: color-mix(in srgb, var(--node-article-accent-container, #6a3c00) 34%, var(--md-sys-color-surface-container-highest));
+    --toc-on-primary-container: var(--md-sys-color-on-surface);
 }
 
 #m3-sticky-toc {
@@ -109,6 +110,8 @@ body.is-active-toc .m3-action-stack .m3-fab:not(#m3-toc-trigger) {
 body.is-active-toc #m3-sticky-toc {
     opacity: 1;
     visibility: visible;
+    /* Make the opening panel focusable immediately, before its visual transition. */
+    transition-property: transform, opacity;
     transform: translateY(0) scale(1);
 }
 
@@ -201,7 +204,7 @@ body.is-active-toc #m3-sticky-toc {
 }
 
 @media (max-width: 1000px) {
-    #m3-sticky-toc {
+    :where(html:not(.lf-tablet-pc)) #m3-sticky-toc {
         right: 12px;
         left: 12px;
         width: auto;
@@ -214,11 +217,11 @@ body.is-active-toc #m3-sticky-toc {
 /* ===== Icon FAB + Heading Jump Menu ===== */
 .m3-action-stack #m3-back-to-top,
 .m3-action-stack #m3-toc-trigger {
-    width: 56px !important;
-    min-width: 56px !important;
-    height: 56px !important;
+    width: var(--node-action-size, 56px) !important;
+    min-width: var(--node-action-size, 56px) !important;
+    height: var(--node-action-size, 56px) !important;
     padding: 0 !important;
-    border-radius: 28px !important;
+    border-radius: 50% !important;
     aspect-ratio: 1;
 }
 
@@ -286,7 +289,8 @@ body.is-active-toc #m3-sticky-toc {
 }
 
 #m3-sticky-toc.m3-sticky-toc--expressive .m3-toc-icon {
-    display: grid;
+    /* レイヤー外のアイコンフォント CSS に中央配置用の grid を上書きさせない。 */
+    display: grid !important;
     place-items: center;
     width: 40px;
     height: 40px;
@@ -368,16 +372,18 @@ body.is-active-toc #m3-sticky-toc {
 }
 
 @media (max-width: 1000px) {
-    #m3-sticky-toc.m3-sticky-toc--expressive {
+    :where(html:not(.lf-tablet-pc)) #m3-sticky-toc.m3-sticky-toc--expressive {
         right: 12px;
         left: 12px;
         bottom: calc(104px + env(safe-area-inset-bottom)) !important;
         width: auto !important;
         max-height: min(64vh, 560px);
+        /* Safari のブラウザ UI 展開時も見出しを画面内に収める。 */
+        max-height: min(64svh, 560px, calc(100svh - 120px - env(safe-area-inset-bottom)));
         transform-origin: bottom right;
     }
 
-    #m3-sticky-toc.m3-sticky-toc--expressive::after {
+    :where(html:not(.lf-tablet-pc)) #m3-sticky-toc.m3-sticky-toc--expressive::after {
         right: 28px;
     }
 }
@@ -544,13 +550,15 @@ body.is-active-toc #m3-sticky-toc {
 
 /* ===== Sticky FAB Production Color Lock ===== */
 .m3-action-stack .m3-fab {
-    background-color: #FF9900 !important;
-    color: #ffffff !important;
+    background-color: var(--node-fab-background, var(--md-sys-color-surface-container-low)) !important;
+    color: var(--node-fab-color, color-mix(in srgb, var(--node-article-accent, #FF9900) 42%, var(--md-sys-color-on-surface))) !important;
+    border: var(--node-fab-border, 1px solid color-mix(in srgb, var(--node-article-accent, #FF9900) 34%, var(--md-sys-color-outline-variant))) !important;
+    box-shadow: var(--node-fab-shadow, var(--m3-elevation-2));
 }
 
 .m3-action-stack .m3-fab:hover {
-    background-color: #e68a00 !important;
-    box-shadow: var(--m3-elevation-4);
+    background-color: var(--node-fab-hover-background, color-mix(in srgb, var(--node-article-accent-container, #fedcbe) 24%, var(--md-sys-color-surface-container-low))) !important;
+    box-shadow: var(--node-fab-hover-shadow, var(--m3-elevation-2));
     filter: none;
     transform: scale(1);
 }
@@ -560,8 +568,8 @@ body.is-active-toc #m3-sticky-toc {
 }
 
 .m3-action-stack .m3-fab-label-top {
-    background: #FF9900;
-    color: #ffffff;
+    background: var(--md-sys-color-inverse-surface, #2d2823);
+    color: var(--md-sys-color-inverse-on-surface, #f4ede6);
 }
 
 .m3-action-stack .m3-fab-label-top::after {
@@ -569,42 +577,132 @@ body.is-active-toc #m3-sticky-toc {
 }
 /* ===== End Sticky FAB Production Color Lock ===== */
 
-/* Mobile phones only: the floating action pull tab sits directly above TOC. */
-@media screen and (max-width: 600px) {
-    .m3-action-stack #m3-mobile-actions-toggle {
-        display: flex !important;
-        position: absolute;
-        right: 0;
-        bottom: calc(100% + 8px);
-        width: 48px;
-        height: 40px;
-        padding: 0;
+/* ===== Mobile Action Pull Tab (Collapsible Floating Actions) ===== */
+
+/* PC版では完全に非表示 */
+.m3-action-pull-tab {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    /* JSが有効で .has-pull-tab が付与された場合のみ表示（プログレッシブエンハンスメント） */
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-action-pull-tab {
+        display: flex;
         align-items: center;
         justify-content: center;
-        border-radius: 20px 20px 12px 12px;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface);
+        position: absolute;
+        bottom: calc(100% + 8px);
+        right: calc(12px + env(safe-area-inset-right));
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid var(--md-sys-color-outline-variant, #d6c2b1);
+        border-radius: var(--m3-radius-small, 10px);
+        background: var(--md-sys-color-surface-container-high, #f7ddc6);
+        color: var(--md-sys-color-on-surface-variant, #6b5a4a);
         box-shadow: var(--m3-elevation-1);
         cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
         pointer-events: auto;
-        z-index: 2;
+        z-index: 10;
+        transition: background-color 0.2s ease,
+                    border-color 0.2s ease,
+                    color 0.2s ease,
+                    box-shadow 0.2s ease;
     }
-    .m3-action-stack #m3-mobile-actions-toggle .material-symbols-outlined {
-        font-size: 28px;
+
+    /* タップ領域最低48×48pxを確保 */
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-action-pull-tab::before {
+        content: '';
+        position: absolute;
+        inset: -4px;
+        min-width: 48px;
+        min-height: 48px;
+    }
+
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-action-pull-tab:hover {
+        background: var(--md-sys-color-surface-container-highest, #efd2bb);
+        color: var(--md-sys-color-on-surface, #2b1700);
+        box-shadow: var(--m3-elevation-2);
+    }
+
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-action-pull-tab:focus-visible {
+        outline: 2px solid var(--md-sys-color-accent-text, #935400);
+        outline-offset: 2px;
+    }
+
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-action-pull-tab:active {
+        transform: scale(0.92);
+    }
+
+    /* プルタブ内アイコン：展開時は下向き（下へ折りたたむ）、格納時は上向き（上へ引き出す） */
+    :where(html:not(.lf-tablet-pc)) .m3-action-pull-tab__icon {
+        font-size: 20px;
         line-height: 1;
+        transform: rotate(180deg);
+        transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
     }
-    .m3-action-stack.is-mobile-collapsed > .m3-fab {
+
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.is-collapsed .m3-action-pull-tab__icon {
+        transform: rotate(0deg);
+    }
+
+    /* 折りたたみ時：バーのポインタ遮断を解除しプルタブのみタップ可能にする */
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab.is-collapsed {
+        pointer-events: none;
+    }
+
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab.is-collapsed .m3-action-pull-tab {
+        pointer-events: auto;
+    }
+
+    /* ボタン群のトランジション定義 */
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab .m3-fab {
+        transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1),
+                    opacity 0.2s ease,
+                    visibility 0.24s,
+                    background-color 0.2s ease,
+                    box-shadow 0.2s ease;
+    }
+
+    /* 折りたたみ状態：ボタン群をまとめて収納（フェードアウト＋操作不可化） */
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab.is-collapsed .m3-fab,
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab.is-collapsed #m3-toc-trigger.toc-ready,
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack.has-pull-tab.is-collapsed #m3-back-to-top {
         opacity: 0 !important;
         visibility: hidden !important;
         pointer-events: none !important;
-        transform: scale(.8) !important;
+        transform: scale(0.85) !important;
     }
-    .m3-action-stack #m3-mobile-actions-toggle:focus-visible {
-        outline: 2px solid var(--md-sys-color-primary);
-        outline-offset: 3px;
+
+    /* 目次パネル展開中はプルタブも非表示にして邪魔しない */
+    :where(html:not(.lf-tablet-pc)) body.is-active-toc .m3-action-stack .m3-action-pull-tab {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
     }
 }
-@media screen and (min-width: 601px) {
-    #m3-mobile-actions-toggle { display: none !important; }
+
+/* ダークモード対応 */
+[data-theme="dark"] .m3-action-stack.has-pull-tab .m3-action-pull-tab {
+    background: var(--md-sys-color-surface-container-high, #322E26);
+    border-color: var(--md-sys-color-outline-variant, #524437);
+    color: var(--md-sys-color-on-surface-variant, #d6c2b1);
 }
+
+[data-theme="dark"] .m3-action-stack.has-pull-tab .m3-action-pull-tab:hover {
+    background: var(--md-sys-color-surface-container-highest, #3D372E);
+    color: var(--md-sys-color-on-surface, #F5EFEB);
+}
+
+/* prefers-reduced-motion 対応 */
+@media (prefers-reduced-motion: reduce) {
+    .m3-action-stack,
+    .m3-action-stack .m3-fab,
+    .m3-action-pull-tab,
+    .m3-action-pull-tab__icon {
+        transition: none !important;
+    }
+}
+/* ===== End Mobile Action Pull Tab ===== */
