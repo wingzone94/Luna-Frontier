@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 add_action(
 	'admin_menu',
 	static function (): void {
-		// Node Settings（テーマ側の add_menu_page）配下へ入れる。
+		// Luna Settings（テーマ側の add_menu_page）配下へ入れる。
 		// 親が未登録の場合（プラグイン単体利用）は従来どおり「設定」配下へ退避する
 		if ( menu_page_url( 'luminous-settings', false ) ) {
 			add_submenu_page(
@@ -146,7 +146,7 @@ function node_connect_sanitize_webhooks( $input ): array {
 		$url = trim( (string) ( $row['url'] ?? '' ) );
 		if ( '' !== $url ) {
 			$url = sanitize_url( $url );
-			if ( ! str_starts_with( $url, 'https://' ) ) {
+			if ( ! Node_Connect_Webhook_Sender::is_allowed_webhook_url( $url ) ) {
 				$url = '';
 			}
 		}
@@ -399,7 +399,7 @@ function node_connect_render_settings_page(): void {
 		.nc-toggle-list .nc-toggle { display: flex; margin-bottom: 6px; }
 	</style>
 	<div class="wrap">
-		<h1 style="margin-bottom: 30px;">外部連携設定（Node Connect）</h1>
+		<h1 style="margin-bottom: 30px;">外部連携設定（Luna Connect）</h1>
 
 		<?php if ( isset( $_GET['test_result'] ) ) : ?>
 			<?php $test_ok = 'ok' === $_GET['test_result']; ?>

@@ -15,12 +15,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * -------------------------------------------------------
- * 1. 定数定義（テーマパス / バージョン）
- * -------------------------------------------------------
+ * テーマ実体のパス。
+ * Luna Frontier は独立テーマであり、stylesheet ディレクトリがこのテーマ自身を指す。
+ * NODE_* の名前は Node 1.x 由来の既存呼び出しとの互換のため維持する。別テーマのインストールは前提にしない。
  */
-define( 'NODE_THEME_DIR', get_template_directory() );
-define( 'NODE_THEME_URI', get_template_directory_uri() );
+define( 'NODE_THEME_DIR', get_stylesheet_directory() );
+define( 'NODE_THEME_URI', get_stylesheet_directory_uri() );
 define( 'NODE_ALL_ARTICLES_SLUG', 'all-articles' );
 define( 'NODE_ALL_ARTICLES_PER_PAGE', 24 );
 // トップとフッターの「カテゴリから探す」に出す件数。増やすとピルが数段に折り返して
@@ -79,11 +79,10 @@ require_once NODE_THEME_DIR . '/inc/meta-boxes.php';
 require_once NODE_THEME_DIR . '/inc/category-meta.php';
 require_once NODE_THEME_DIR . '/inc/ajax.php';
 require_once NODE_THEME_DIR . '/inc/spotlight.php';
+require_once NODE_THEME_DIR . '/inc/hot-posts.php';
 require_once NODE_THEME_DIR . '/inc/archive-helpers.php';
-require_once NODE_THEME_DIR . '/inc/icon-font.php';
 require_once NODE_THEME_DIR . '/inc/search-suggest.php';
 require_once NODE_THEME_DIR . '/inc/media.php';
-require_once NODE_THEME_DIR . '/inc/featured-webp.php';
 require_once NODE_THEME_DIR . '/inc/utilities.php';
 require_once NODE_THEME_DIR . '/inc/gemini-helper.php';
 require_once NODE_THEME_DIR . '/inc/gemini-models.php';
@@ -97,9 +96,13 @@ require_once NODE_THEME_DIR . '/inc/ogp-generator.php';
 require_once NODE_THEME_DIR . '/inc/toc-engine.php';
 require_once NODE_THEME_DIR . '/inc/blogcard-store.php';
 require_once NODE_THEME_DIR . '/inc/blogcard.php';
+require_once NODE_THEME_DIR . '/inc/follow-up.php';
 require_once NODE_THEME_DIR . '/inc/maintenance.php';
 require_once NODE_THEME_DIR . '/inc/print.php';
 require_once NODE_THEME_DIR . '/inc/native-app.php';
+require_once NODE_THEME_DIR . '/inc/hero-slider.php';
+require_once NODE_THEME_DIR . '/inc/icon-font.php';
+require_once NODE_THEME_DIR . '/inc/performance.php';
 
 /**
  * -------------------------------------------------------
@@ -142,10 +145,11 @@ foreach ( $embedded_plugins as $plugin_file => $init_func ) {
 	}
 }
 
-// Luna interactive は単独版が有効ならそちらを優先する。テーマ同梱版は
-// init フックでブロックを登録するため、上の即時初期化ループには入れない。
-if ( ! function_exists( 'luna_interactive_register_block' )
-	&& ! in_array( 'luna-interactive/luna-interactive.php', $node_active_plugins, true ) ) {
+// Luna Interactive は単独版を優先し、未導入時だけ同梱版を読み込む。
+if (
+	! function_exists( 'luna_interactive_register_block' )
+	&& ! in_array( 'luna-interactive/luna-interactive.php', $node_active_plugins, true )
+) {
 	$luna_embedded = NODE_THEME_DIR . '/plugins-embedded/luna-interactive/luna-interactive.php';
 	if ( is_file( $luna_embedded ) ) {
 		define( 'LUNA_INTERACTIVE_EMBEDDED', true );
@@ -426,15 +430,11 @@ add_filter( 'wp_unique_post_slug', 'luminous_core_auto_post_slug', 10, 4 );
 
 /**
  * -------------------------------------------------------
- * 7. Font Preconnect (存在しないフォントファイルのプリロードは削除)
+ * 7. Font preconnect
+ * Google Fonts と Adobe Fonts の preconnect は header.php で、
+ * スタイルシートより前に出している。wp_head では遅いので重ねない。
  * -------------------------------------------------------
  */
-function node_preload_webfonts() {
-    // Google Fonts preconnect のみ（ローカルフォントファイルは存在しないため削除）
-    echo '<link rel="preconnect" href="https://fonts.googleapis.com">' . "\n";
-    echo '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' . "\n";
-}
-add_action( 'wp_head', 'node_preload_webfonts', 1 );
 
 /**
  * -------------------------------------------------------
@@ -1049,7 +1049,7 @@ function node_render_footnote_section( $groups, $current_page, $total_pages ) {
     $html .= '<div class="node-footnotes__header">';
     $html .= '<span class="node-footnotes__info-label">脚注について</span>';
     $html .= sprintf(
-        '<button class="node-footnotes__info-toggle" type="button" aria-label="脚注の説明を表示" aria-expanded="false" aria-controls="%1$s" data-footnote-info-toggle><span class="material-symbols-outlined" aria-hidden="true">info</span></button>',
+        '<button class="node-footnotes__info-toggle" type="button" aria-label="脚注の説明を表示" aria-expanded="false" aria-controls="%1$s" data-footnote-info-toggle><span class="material-symbols-outlined" data-icon="info" aria-hidden="true"></span></button>',
         esc_attr( $info_id )
     );
     $html .= sprintf(
@@ -1274,6 +1274,28 @@ function node_custom_posts_per_page( $query ) {
 }
 add_action( 'pre_get_posts', 'node_custom_posts_per_page' );
 
+/** Theme redirects only apply to front-end reads. CLI callers may omit the method. */
+function node_can_redirect_request(): bool {
+	return in_array( strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ), array( 'GET', 'HEAD' ), true )
+		&& ! is_admin() && ! wp_doing_ajax() && ! is_feed()
+		&& ! ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+}
+
+/** Send a permanent redirect only to a different URL on this site's host. */
+function node_send_local_redirect( string $target, string $request_uri ): void {
+	$home = wp_parse_url( home_url( '/' ) );
+	$url  = wp_parse_url( $target );
+	if ( ! is_array( $url ) || ! in_array( $url['scheme'] ?? '', array( 'https', 'http' ), true )
+		|| strtolower( $url['host'] ?? '' ) !== strtolower( $home['host'] )
+		|| ( $url['port'] ?? null ) !== ( $home['port'] ?? null )
+		|| wp_make_link_relative( $target ) === $request_uri ) {
+		return;
+	}
+	if ( wp_safe_redirect( $target, 301 ) ) {
+		exit;
+	}
+}
+
 /**
  * -------------------------------------------------------
  * 13. 廃止した /headlines/ をニュースカテゴリへ301
@@ -1282,7 +1304,7 @@ add_action( 'pre_get_posts', 'node_custom_posts_per_page' );
  * ページ送り（/headlines/page/2/）も対応する。
  */
 function node_redirect_legacy_headlines_url() {
-	if ( ! is_404() ) {
+	if ( ! node_can_redirect_request() || ! is_404() ) {
 		return;
 	}
 
@@ -1295,11 +1317,10 @@ function node_redirect_legacy_headlines_url() {
 
 	$target = node_get_headlines_url();
 	if ( ! empty( $matches[1] ) && (int) $matches[1] > 1 ) {
-		$target = trailingslashit( $target ) . 'page/' . (int) $matches[1] . '/';
+		$target = node_listing_page_url( $target, (int) $matches[1] );
 	}
 
-	wp_safe_redirect( node_404_redirect_preserve_query( $target, $request_uri ), 301 );
-	exit;
+	node_send_local_redirect( node_404_redirect_preserve_query( $target, $request_uri ), $request_uri );
 }
 add_action( 'template_redirect', 'node_redirect_legacy_headlines_url', 0 );
 
@@ -1320,12 +1341,16 @@ add_action( 'pre_get_posts', 'node_spotlight_pre_get_posts' );
  * 旧カテゴリアーカイブ /category/spotlight/ を専用URLへ統合する。
  */
 function node_redirect_spotlight_category_archive() {
-	if ( ! is_category( 'spotlight' ) ) {
+	if ( ! node_can_redirect_request() || ! is_category() || get_query_var( 'node_spotlight' ) ) {
+		return;
+	}
+	$term = get_queried_object();
+	if ( ! $term instanceof WP_Term || 0 !== (int) $term->parent || 'spotlight' !== $term->slug ) {
 		return;
 	}
 
-	wp_safe_redirect( node_get_spotlight_url(), 301 );
-	exit;
+	$request_uri = (string) wp_unslash( $_SERVER['REQUEST_URI'] ?? '' );
+	node_send_local_redirect( node_404_redirect_preserve_query( node_custom_archive_base_url( 'spotlight' ), $request_uri ), $request_uri );
 }
 add_action( 'template_redirect', 'node_redirect_spotlight_category_archive' );
 
@@ -1349,6 +1374,34 @@ function node_404_redirect_relative_path( string $request_uri ): string {
 }
 
 /**
+ * Append original query pairs without decoding values or collapsing repeated tracking keys.
+ * Destination keys and excluded PHP query keys always win, including array forms.
+ */
+function node_merge_url_query( string $target, string $query, array $excluded ): string {
+	if ( '' === $query ) {
+		return $target;
+	}
+	wp_parse_str( (string) wp_parse_url( $target, PHP_URL_QUERY ), $existing );
+	$blocked = array_fill_keys( array_merge( array_keys( $existing ), $excluded ), true );
+	$pairs   = array();
+	foreach ( explode( '&', $query ) as $pair ) {
+		$key = urldecode( explode( '=', $pair, 2 )[0] );
+		$key = substr( $key, 0, strcspn( $key, "[\0" ) );
+		$key = strtr( ltrim( $key, ' ' ), '. ', '__' );
+		if ( '' !== $key && ! isset( $blocked[ $key ] ) ) {
+			$pairs[] = $pair;
+		}
+	}
+	if ( ! $pairs ) {
+		return $target;
+	}
+	$parts = explode( '#', $target, 2 );
+	$base  = rtrim( $parts[0], '?&' );
+	return $base . ( str_contains( $base, '?' ) ? '&' : '?' ) . implode( '&', $pairs )
+		. ( isset( $parts[1] ) ? '#' . $parts[1] : '' );
+}
+
+/**
  * リダイレクト先へ元リクエストのクエリ文字列を引き継ぐ。
  */
 function node_404_redirect_preserve_query( string $target_url, string $request_uri ): string {
@@ -1360,7 +1413,11 @@ function node_404_redirect_preserve_query( string $target_url, string $request_u
 			: '';
 	}
 
-	return '' === $query_string ? $target_url : $target_url . '?' . $query_string;
+	global $wp;
+	// Incoming routing parameters must never change the redirect destination.
+	$routing = $wp instanceof WP ? $wp : new WP();
+	$reserved = array_merge( $routing->public_query_vars, $routing->private_query_vars, array( 'preview_nonce', 'preview_id', 'rest_route' ) );
+	return node_merge_url_query( $target_url, $query_string, $reserved );
 }
 
 /**
@@ -1464,6 +1521,13 @@ function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_u
 		$max_page   = (int) ceil( (int) $base_query->found_posts / $per_page );
 
 		if ( $max_page > 0 && $requested_page > $max_page ) {
+			if ( 'spotlight' === $wp_query->get( 'category_name' ) ) {
+				$term = get_category_by_slug( 'spotlight' );
+				$link = $term && 0 === (int) $term->parent ? get_category_link( $term ) : '';
+				if ( is_string( $link ) && $base_path === node_404_redirect_relative_path( $link ) ) {
+					return node_404_redirect_preserve_query( node_custom_archive_base_url( 'spotlight' ), $request_uri );
+				}
+			}
 			return node_404_redirect_preserve_query(
 				node_404_redirect_page_url( $base_path, $max_page ),
 				$request_uri
@@ -1504,7 +1568,7 @@ function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_u
  * 404時だけ正規URLへ301リダイレクトする薄いフック。
  */
 function node_handle_404_redirect(): void {
-	if ( ! is_404() ) {
+	if ( ! node_can_redirect_request() || ! is_404() ) {
 		return;
 	}
 
@@ -1521,8 +1585,7 @@ function node_handle_404_redirect(): void {
 		return;
 	}
 
-	wp_safe_redirect( $target_url, 301 );
-	exit;
+	node_send_local_redirect( $target_url, $request_uri );
 }
 add_action( 'template_redirect', 'node_handle_404_redirect', 1 );
 
@@ -1541,3 +1604,9 @@ function node_robots_noindex_404( array $robots ): array {
 	return $robots;
 }
 add_filter( 'wp_robots', 'node_robots_noindex_404' );
+
+/**
+ * Luna Frontier の bootstrap。
+ * Node 1.x 由来の読み込みが終わったあとで載せる。別の親テーマは前提にしない。
+ */
+require_once NODE_THEME_DIR . '/inc/luna/bootstrap.php';

@@ -1,0 +1,673 @@
+/**
+ * Luna Frontier 2.0 / SkyAlow — Search（Phase 9）
+ *
+ * 指示書 §43 / §17〜§19。
+ * 標準 Material 3 のフォームを土台にし、Expressive は「検索実行」だけに残す。
+ * 検索結果ページは M3 の面と Outlined text field を使う。
+ */
+
+/* Header search: keep the existing form, suggestions and mobile disclosure. */
+body.lf-theme .m3-header .m3-search-input-wrapper {
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+body.lf-theme .m3-header .m3-search-input-wrapper:focus-within {
+	outline: none;
+}
+body.lf-theme .m3-header #m3-search-input {
+	font-family: var(--font-ui), sans-serif;
+	color: var(--md-sys-color-on-surface);
+}
+body.lf-theme .m3-header #m3-search-input:focus-visible {
+	outline: none;
+	box-shadow: inset 0 -2px var(--lf-brand-text);
+}
+body.lf-theme .m3-header #m3-search-submit {
+	border-radius: 50%;
+	width: 48px;
+	height: 48px;
+	flex: 0 0 48px;
+}
+body.lf-theme .m3-header #m3-advanced-search-trigger { flex-shrink: 0; order: -1; margin-right: 4px; }
+/* Match the parent's components layer: layered !important beats unlayered CSS. */
+@layer components {
+	body.lf-theme .m3-header :is(#m3-search-submit, #search-toggle) {
+		background: #FF9900 !important;
+		box-shadow: 0 2px 6px rgb(0 0 0 / 22%) !important;
+		color: #fff !important;
+		border-radius: 50%;
+	}
+	body.lf-theme .m3-header :is(#m3-search-submit, #search-toggle):hover {
+		background: #FF9900 !important;
+	}
+}
+body.lf-theme .m3-header:not(.search-is-active) #m3-advanced-search-trigger { display: none; }
+/* Opening must expose the input in the tap event, before the visual transition. */
+body.lf-theme .m3-header.search-is-active .m3-search-input-wrapper {
+ transition-property: width, max-width, opacity, transform, background-color, box-shadow;
+}
+body.lf-theme .m3-header:not(.search-is-active) .m3-search-input-wrapper {
+ visibility: hidden;
+}
+body.lf-theme .m3-header .m3-search-bar__input { font-size: 14px; }
+
+/* Category marks use the folder emoji. Do not apply Material Symbols. */
+body.lf-theme .m3-search-suggestion__mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 18px;
+	width: 18px;
+	height: 18px;
+	font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", emoji, sans-serif;
+	font-style: normal;
+	font-weight: 400;
+	font-size: 16px;
+	line-height: 1;
+	letter-spacing: normal;
+	font-variation-settings: normal;
+	font-feature-settings: normal;
+	font-synthesis: none;
+}
+
+/*
+ * Desktop search shares the header row with the logo and the action cluster.
+ * The middle column is the free space, so the field tracks the real logo width
+ * and the real button count. It stays capped at 460px and flush with the buttons.
+ * Opening it does not change the button column. Button hiding is !important
+ * inside @layer components, so the same layer and a higher specificity are required.
+ * Below 1024px the existing disclosure is left unchanged.
+ */
+@media (max-width: 1023.98px) {
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .m3-header:not(.search-is-active) .m3-header__search-slot {
+		position: absolute;
+		width: 0;
+		height: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .m3-header.search-is-active .m3-header__search-slot {
+		position: static;
+		display: flex;
+		flex: 1 1 auto;
+		align-items: center;
+		width: auto;
+		height: auto;
+		min-width: 0;
+		overflow: visible;
+		pointer-events: auto;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .m3-header.search-is-active .m3-header__actions {
+		flex: 0 0 0;
+		width: 0;
+		min-width: 0;
+		margin: 0;
+		gap: 0;
+		overflow: hidden;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .m3-header.search-is-active .m3-header__search-slot .m3-search-container,
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .m3-header.search-is-active .m3-header__search-slot .m3-search-bar {
+		flex: 1 1 auto;
+		width: 100%;
+		min-width: 0;
+	}
+}
+
+@media (max-width: 600px) {
+	/* Keep the sheet's rounded top and heading below the mobile admin bar. */
+	body.lf-theme #m3-advanced-search-modal .m3-modal__content {
+		--lf-search-sheet-height: min(90dvh, calc(100dvh - var(--wp-admin--admin-bar--height, 0px) - max(16px, env(safe-area-inset-top, 0px))));
+		height: var(--lf-search-sheet-height);
+		max-height: var(--lf-search-sheet-height);
+	}
+
+	/* Safari's expanded browser bars can make dvh taller than the visible area. */
+	@supports (height: 100svh) {
+		body.lf-theme #m3-advanced-search-modal .m3-modal__content {
+			--lf-search-sheet-height: min(90svh, calc(100svh - var(--wp-admin--admin-bar--height, 0px) - max(16px, env(safe-area-inset-top, 0px))));
+		}
+	}
+
+	/* A missing thumbnail must not consume most of a narrow results card. */
+	body.lf-theme .lf-search .m3-search-results-grid .m3-card--no-image::before {
+		display: none;
+	}
+}
+
+@media (min-width: 1024px) {
+	@layer components {
+		body.lf-theme .m3-header.search-is-active .m3-header__actions > .m3-rss-button,
+		body.lf-theme .m3-header.search-is-active .m3-header__actions > .m3-social-button,
+		body.lf-theme .m3-header.search-is-active .m3-header__actions > #m3-theme-controls,
+		body.lf-theme .m3-header.search-is-active .m3-header__actions > #m3-view-toggle,
+		body.lf-theme .m3-header.search-is-active #search-toggle {
+			opacity: 1 !important;
+			visibility: visible !important;
+			pointer-events: auto !important;
+			width: 48px !important;
+			min-width: 48px !important;
+			height: 48px !important;
+			margin: 0 !important;
+			padding: 0 !important;
+			overflow: visible !important;
+			flex: 0 0 48px !important;
+		}
+
+		body.lf-theme .m3-header.search-is-active .m3-search-mobile-close,
+		body.lf-theme .m3-header.search-is-active #m3-search-submit {
+			display: none !important;
+		}
+	}
+
+	body.lf-theme .m3-header__inner {
+		display: grid;
+		grid-template-columns: minmax(0, max-content) minmax(9rem, 1fr) max-content;
+		align-items: center;
+		column-gap: 12px;
+	}
+
+	body.lf-theme .m3-header__left {
+		grid-column: 1;
+		grid-row: 1;
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	body.lf-theme .m3-header__left :is(.site-branding, .custom-logo-link, .m3-header__logo-link) {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	body.lf-theme .m3-header__left .m3-logo-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	body.lf-theme .m3-header__left .custom-logo {
+		display: block;
+		max-width: 100%;
+		width: auto;
+		height: auto;
+		min-width: 0;
+		max-height: 48px;
+		object-fit: contain;
+	}
+
+	body.lf-theme .m3-header__search-slot {
+		display: flex;
+		grid-column: 2;
+		grid-row: 1;
+		align-items: center;
+		min-width: 0;
+	}
+
+	body.lf-theme .m3-header__search-slot .m3-search-container,
+	body.lf-theme .m3-header__search-slot .m3-search-bar {
+		position: relative;
+		display: flex;
+		flex: 1 1 auto;
+		align-items: center;
+		justify-content: flex-end;
+		width: 100%;
+		min-width: 0;
+	}
+
+	body.lf-theme .m3-header__actions {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+		position: static;
+		flex: 0 0 auto;
+		width: max-content;
+		max-width: 100%;
+	}
+
+	body.lf-theme .m3-header .m3-search-input-wrapper {
+		position: relative;
+		right: auto;
+		left: auto;
+		top: auto;
+		flex: 0 1 auto;
+		width: 0;
+		max-width: 0;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		opacity: 0;
+		visibility: hidden;
+		overflow: hidden;
+		pointer-events: none;
+		transform: none;
+	}
+
+	body.lf-theme .m3-header.search-is-active .m3-search-input-wrapper {
+		width: min(100%, 460px);
+		max-width: 460px;
+		margin-left: auto;
+		padding: 2px 56px 2px 16px;
+		opacity: 1;
+		visibility: visible;
+		overflow: visible;
+		pointer-events: auto;
+		background: var(--md-sys-color-surface-container-highest);
+		border-radius: 28px;
+		box-shadow: var(--m3-elevation-2);
+		z-index: 1001;
+	}
+
+	body.lf-theme .m3-header.search-is-active #m3-advanced-search-trigger {
+		position: absolute;
+		top: 50%;
+		right: 4px;
+		left: auto;
+		margin: 0;
+		transform: translateY(-50%);
+		z-index: 1003;
+	}
+}
+
+/* タブレットPC表示時は 1023px 以下でもデスクトップ用の 3 列ヘッダー検索バーを使う。 */
+@layer components {
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-header__actions > .m3-rss-button,
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-header__actions > .m3-social-button,
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-header__actions > #m3-theme-controls,
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-header__actions > #m3-view-toggle,
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active #search-toggle {
+		opacity: 1 !important;
+		visibility: visible !important;
+		pointer-events: auto !important;
+		width: 48px !important;
+		min-width: 48px !important;
+		height: 48px !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		overflow: visible !important;
+		flex: 0 0 48px !important;
+	}
+
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-search-mobile-close,
+	:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active #m3-search-submit {
+		display: none !important;
+	}
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__inner {
+	display: grid;
+	grid-template-columns: minmax(0, max-content) minmax(0, 1fr) max-content;
+	align-items: center;
+	column-gap: 12px;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-header__inner {
+	grid-template-columns: minmax(0, max-content) minmax(9rem, 1fr) max-content;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__left {
+	grid-column: 1;
+	grid-row: 1;
+	min-width: 0;
+	overflow: hidden;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__left :is(.site-branding, .custom-logo-link, .m3-header__logo-link) {
+	min-width: 0;
+	max-width: 100%;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__left .m3-logo-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__left .custom-logo {
+	display: block;
+	max-width: 100%;
+	width: auto;
+	height: auto;
+	min-width: 0;
+	max-height: 48px;
+	object-fit: contain;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__search-slot {
+	display: flex;
+	grid-column: 2;
+	grid-row: 1;
+	align-items: center;
+	min-width: 0;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__search-slot .m3-search-container,
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__search-slot .m3-search-bar {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	justify-content: flex-end;
+	width: 100%;
+	min-width: 0;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header__actions {
+	grid-column: 3;
+	grid-row: 1;
+	justify-self: end;
+	position: static;
+	flex: 0 0 auto;
+	width: max-content;
+	max-width: 100%;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header .m3-search-input-wrapper {
+	position: relative;
+	right: auto;
+	left: auto;
+	top: auto;
+	flex: 0 1 auto;
+	width: 0;
+	max-width: 0;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	opacity: 0;
+	visibility: hidden;
+	overflow: hidden;
+	pointer-events: none;
+	transform: none;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active .m3-search-input-wrapper {
+	width: min(100%, 460px);
+	max-width: 460px;
+	margin-left: auto;
+	padding: 2px 56px 2px 16px;
+	opacity: 1;
+	visibility: visible;
+	overflow: visible;
+	pointer-events: auto;
+	background: var(--md-sys-color-surface-container-highest);
+	border-radius: 28px;
+	box-shadow: var(--m3-elevation-2);
+	z-index: 1001;
+}
+
+:where(html.lf-tablet-pc) body.lf-theme .m3-header.search-is-active #m3-advanced-search-trigger {
+	position: absolute;
+	top: 50%;
+	right: 4px;
+	left: auto;
+	margin: 0;
+	transform: translateY(-50%);
+	z-index: 1003;
+}
+
+body.lf-theme .lf-search__header {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--lf-space-2xs) var(--lf-space-s);
+	max-inline-size: var(--lf-content-max);
+	margin: var(--lf-space-m) auto var(--lf-space-s);
+	padding-inline: var(--lf-gutter);
+}
+
+body.lf-theme .lf-search__title {
+	margin: 0;
+	font-family: var(--font-heading), sans-serif;
+	font-size: var(--lf-text-2xl);
+	font-weight: 800;
+	line-height: var(--lf-leading-tight);
+	color: var(--lc-on-surface);
+}
+
+body.lf-theme .lf-search__count {
+	margin: 0;
+	font-size: var(--lf-text-s);
+	color: var(--lf-on-surface-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------
+ * Search form surface
+ * --------------------------------------------------------------------- */
+body.lf-theme .lf-search-form {
+	max-inline-size: var(--lf-content-max);
+	margin: 0 auto var(--lf-space-l);
+	padding: var(--lf-space-m);
+	background: var(--md-sys-color-surface-container-low);
+	border: 1px solid var(--md-sys-color-outline-variant);
+	border-radius: var(--md-sys-shape-corner-extra-large);
+	box-shadow: var(--m3-elevation-1);
+}
+
+/* Basic: 常時表示。ここだけで検索が完結する。 */
+body.lf-theme .lf-search-form__basic {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--lf-space-2xs) var(--lf-space-s);
+}
+
+body.lf-theme .lf-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	min-inline-size: 0;
+}
+
+body.lf-theme .lf-field--grow {
+	flex: 1 1 14rem;
+}
+
+body.lf-theme .lf-field__label {
+	font-size: var(--lf-text-s);
+	font-weight: 600;
+	color: var(--md-sys-color-on-surface-variant);
+}
+
+body.lf-theme .lf-field__control {
+	font: inherit;
+	font-size: var(--lf-text-s);
+	color: var(--lc-on-surface);
+	background: var(--md-sys-color-surface);
+	border: 1px solid var(--md-sys-color-outline);
+	border-radius: var(--md-sys-shape-corner-medium);
+	padding: 0.55em 0.75em;
+	min-block-size: 3.5rem;
+	inline-size: 100%;
+	max-inline-size: 100%;
+}
+
+body.lf-theme .lf-field__control:focus-visible {
+	border: 2px solid var(--lc-primary);
+	outline: 2px solid var(--lc-primary);
+	outline-offset: 2px;
+}
+
+/* 検索実行だけ Expressive を残す（§19）。ピル形状 + 明確な塗り。 */
+body.lf-theme .lf-search-form__submit {
+	--lf-search-action: var(--lc-primary);
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5em;
+	font: inherit;
+	font-size: var(--lf-text-s);
+	font-weight: 700;
+	color: #fff;
+	background: var(--lf-search-action);
+	border: 0;
+	border-radius: var(--lf-shape-full);
+	padding: 0.7em 1.6em;
+	min-block-size: 3.5rem;
+	cursor: pointer;
+	transition: background-color var(--lf-motion-base) var(--lf-easing-emphasized),
+		transform var(--lf-motion-fast) var(--lf-easing-standard);
+}
+
+body.lf-theme[data-theme="dark"] .lf-search-form__submit {
+	--lf-search-action: color-mix(in srgb, var(--lf-brand) 60%, #000);
+}
+
+/*
+ * 塗りボタンの反応は filter: brightness() ではなく、on-color を重ねる
+ * M3 の state layer で出す。brightness は seed が暗いほど効きが弱くなり、
+ * 記事の色によって手応えが変わってしまう（他のボタンとも濃さが揃わない）。
+ */
+body.lf-theme .lf-search-form__submit:hover {
+	background: color-mix(in srgb, #fff var(--lf-state-hover), var(--lf-search-action));
+}
+
+body.lf-theme .lf-search-form__submit:active {
+	background: color-mix(in srgb, #fff var(--lf-state-pressed), var(--lf-search-action));
+	transform: scale(0.98);
+}
+
+body.lf-theme .lf-search-form__submit:focus-visible,
+body.lf-theme .lf-search-form__advanced-head:focus-visible,
+body.lf-theme .lf-choice:focus-within {
+	outline: 2px solid var(--lc-primary);
+	outline-offset: 3px;
+}
+
+body.lf-theme .lf-search .m3-search-results-grid .m3-card {
+	border-radius: var(--md-sys-shape-corner-large);
+	overflow: hidden;
+}
+
+@media (max-width: 600px) {
+	body.lf-theme .lf-search-form__basic > .lf-field,
+	body.lf-theme .lf-search-form__submit {
+		flex: 1 1 100%;
+	}
+
+	body.lf-theme .lf-search-form__submit {
+		justify-content: center;
+	}
+}
+
+/* ---------------------------------------------------------------------
+ * Advanced: 任意展開。<details> なので JS 無しで開閉できる。
+ * --------------------------------------------------------------------- */
+body.lf-theme .lf-search-form__advanced {
+	margin-block-start: var(--lf-space-2xs);
+	border-block-start: 1px solid var(--lf-rule);
+}
+
+body.lf-theme .lf-search-form__advanced-head {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+	padding-block: var(--lf-space-2xs);
+	cursor: pointer;
+	color: var(--lf-on-surface-secondary);
+	list-style: none;
+	min-block-size: 2.75rem;
+}
+
+body.lf-theme .lf-search-form__advanced-head::-webkit-details-marker {
+	display: none;
+}
+
+body.lf-theme .lf-search-form__advanced-head::after {
+	content: "expand_more";
+	font-family: "Material Symbols Outlined", sans-serif;
+	margin-inline-start: auto;
+	transition: transform var(--lf-motion-base) var(--lf-easing-standard);
+}
+
+body.lf-theme .lf-search-form__advanced[open] .lf-search-form__advanced-head::after {
+	transform: rotate(180deg);
+}
+
+body.lf-theme .lf-search-form__advanced-body {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: var(--lf-space-s) var(--lf-space-m);
+	padding-block: var(--lf-space-2xs) var(--lf-space-s);
+}
+
+body.lf-theme .lf-fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+body.lf-theme .lf-fieldset__legend {
+	padding: 0;
+	font-size: var(--lf-text-2xs);
+	letter-spacing: 0.06em;
+	color: var(--lf-on-surface-muted);
+}
+
+body.lf-theme .lf-field-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--lf-space-2xs) var(--lf-space-s);
+	align-items: end;
+}
+
+body.lf-theme .lf-field-row > .lf-field {
+	flex: 1 1 8rem;
+}
+
+body.lf-theme .lf-choice-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--lf-space-3xs) var(--lf-space-2xs);
+	padding-block-start: 0.35rem;
+}
+
+/* 選択チップはピルを維持（§22）。 */
+body.lf-theme .lf-choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45em;
+	padding: 0.45em 0.9em;
+	border: 1px solid var(--lf-rule-strong);
+	border-radius: var(--lf-shape-full);
+	font-size: var(--lf-text-2xs);
+	color: var(--lf-on-surface-secondary);
+	cursor: pointer;
+	min-block-size: 2.25rem;
+}
+
+body.lf-theme .lf-choice:has(input:checked) {
+	border-color: var(--lc-accent);
+	color: var(--lc-accent);
+	background: color-mix(in srgb, var(--lc-accent) 10%, transparent);
+}
+
+/* ---------------------------------------------------------------------
+ * 0 件表示
+ * --------------------------------------------------------------------- */
+body.lf-theme .lf-no-results {
+	max-inline-size: var(--lf-content-max);
+	margin-inline: auto;
+	padding: var(--lf-space-xl) var(--lf-gutter);
+	text-align: start;
+}
+
+body.lf-theme .lf-no-results__title {
+	margin: 0 0 var(--lf-space-2xs);
+	font-family: var(--font-heading), sans-serif;
+	font-size: var(--lf-text-l);
+	font-weight: 700;
+	color: var(--lc-on-surface);
+}
+
+body.lf-theme .lf-no-results__text {
+	margin: 0;
+	font-size: var(--lf-text-s);
+	color: var(--lf-on-surface-secondary);
+	max-inline-size: var(--lf-measure);
+}

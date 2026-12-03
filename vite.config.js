@@ -1,38 +1,39 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
-import { readdirSync, unlinkSync } from 'fs';
 
-// assets/ には images/ fonts/ pwa/ や手動配置の blocks.js があるため
-// emptyOutDir は使えない。代わりにハッシュ付きバンドル（name.hash.js の
-// 2ドット形式）だけをビルド開始時に削除する。
-const cleanHashedBundles = () => ({
-  name: 'clean-hashed-bundles',
-  buildStart() {
-    const dir = resolve(__dirname, 'assets/js');
-    for (const f of readdirSync(dir)) {
-      if (/^.+\..+\.js$/.test(f)) unlinkSync(resolve(dir, f));
-    }
-  }
-});
-
+// 成果物は dist/ に出す（ソースと同階層に混ぜない）。
+// PHP 側は inc/theme-setup.php の node_resolve_vite_build() で
+// dist/.vite/manifest.json → assets/.vite/manifest.json の順に解決する。
+// assets/ には images/, fonts/, pwa/, 手動配置の blocks.js と、配布 ZIP 単体でも
+// 動くように残して置く旧ハッシュバンドル（1世代分のフォールバック）があるため、
+// assets を outDir にする運用には戻さない（emptyOutDir は dist を離れると発火しない）。
 export default defineConfig({
   base: './',
-  plugins: [cleanHashedBundles()],
   build: {
     manifest: true,
-    outDir: 'assets',
-    emptyOutDir: false,
+    outDir: 'dist',
+    emptyOutDir: true,
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'src/main.js'),
         style: resolve(__dirname, 'src/styles/style.css'),
         editor: resolve(__dirname, 'src/editor.js'),
-        // ブロックエディタのキャンバスへ add_editor_style() で読み込むカード用CSS
-        'editor-blogcard': resolve(__dirname, 'src/styles/editor-blogcard.css')
+        luna: resolve(__dirname, 'src/luna/luna.js'),
+        'luna-style': resolve(__dirname, 'src/luna/styles/luna.css'),
+        'luna-spotlight': resolve(__dirname, 'src/luna/styles/luna-spotlight.css'),
+        'luna-archive': resolve(__dirname, 'src/luna/styles/luna-archive.css')
       },
       output: {
-        entryFileNames: `js/[name].[hash].js`,
-        chunkFileNames: `js/[name].[hash].js`,
+        entryFileNames: (chunkInfo) => (
+          chunkInfo.name && String(chunkInfo.name).startsWith('luna')
+            ? 'js/[name].js'
+            : 'js/[name].[hash].js'
+        ),
+        chunkFileNames: (chunkInfo) => (
+          chunkInfo.name && String(chunkInfo.name).startsWith('luna')
+            ? 'js/[name].js'
+            : 'js/[name].[hash].js'
+        ),
         assetFileNames: (assetInfo) => {
           if (assetInfo.name.endsWith('.css')) {
             return 'css/[name].[ext]';
@@ -50,6 +51,9 @@ export default defineConfig({
               || id.includes('node_modules/iota-array')
             ) {
               return 'color-tools';
+            }
+            if (id.includes('node_modules/gsap')) {
+              return 'gsap-lib';
             }
             return 'vendor';
           }

@@ -57,9 +57,9 @@
     right: 24px;
     width: 320px;
     max-height: 50vh;
+    /* R3: 背景 98% ＝ ぼかす対象が無いので blur(25px) を削除した（GPU コストのみのルールだった）。
+       ガラスにするなら背景の透過を上げる方が先。ここは不透明なパネルとして扱う。 */
     background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 98%, transparent);
-    backdrop-filter: blur(25px);
-    -webkit-backdrop-filter: blur(25px);
     border-radius: var(--m3-radius-large);
     border: 1px solid var(--md-sys-color-outline-variant);
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.2);
@@ -89,7 +89,7 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
 }
 
 @media (max-width: 1000px) {
-    .m3-sticky-toc {
+    :where(html:not(.lf-tablet-pc)) .m3-sticky-toc {
         bottom: calc(84px + env(safe-area-inset-bottom));
         right: 12px;
         left: 12px;
@@ -300,6 +300,12 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
     100% { left: 150%; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .m3-fab--ai-expressive::after {
+        animation: none;
+    }
+}
+
 /* Tooltip on Hover (PC) */
 .m3-fab-label-top {
     position: absolute;
@@ -337,20 +343,26 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
     transform: translateX(-50%) translateY(-4px);
 }
 
+.m3-action-stack[hidden] { display: none; }
+
 /* Mobile Overrides (<= 1000px) */
 @media screen and (max-width: 1000px) {
-    .m3-action-stack {
-        flex-direction: column-reverse !important;
-        bottom: calc(24px + env(safe-area-inset-bottom)) !important;
-        right: 16px !important;
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack {
+        --node-action-size: 48px;
+        flex-direction: column-reverse;
+        gap: 12px;
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        right: calc(8px + env(safe-area-inset-right));
     }
 
-    .m3-fab--mobile-hidden {
+    :where(html:not(.lf-tablet-pc)) .m3-action-stack:not(.is-visible) { visibility: hidden; }
+
+    :where(html:not(.lf-tablet-pc)) .m3-fab--mobile-hidden {
         display: none !important;
     }
 
     /* AI FAB remains expressive on mobile */
-    .m3-fab--ai-expressive {
+    :where(html:not(.lf-tablet-pc)) .m3-fab--ai-expressive {
         width: auto !important;
         min-width: max-content !important;
         padding: 0 20px 0 16px !important;
@@ -358,14 +370,14 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
         height: 48px !important;
     }
 
-    .m3-fab--ai-expressive .m3-fab-text {
+    :where(html:not(.lf-tablet-pc)) .m3-fab--ai-expressive .m3-fab-text {
         display: inline-block;
         font-size: 0.85rem;
         font-weight: 800;
         margin-left: 8px;
     }
 
-    .m3-fab-label-top {
+    :where(html:not(.lf-tablet-pc)) .m3-fab-label-top {
         opacity: 1;
         visibility: visible;
         transform: translateX(-50%);
@@ -389,8 +401,8 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
 
 @media (max-width: 1000px) {
 
-    .m3-sticky-navigation,
-    .m3-fab-comment {
+    :where(html:not(.lf-tablet-pc)) .m3-sticky-navigation,
+    :where(html:not(.lf-tablet-pc)) .m3-fab-comment {
         right: var(--m3-spacing-s);
     }
 }
@@ -399,6 +411,10 @@ body.is-active-toc .m3-fab:not(#m3-toc-trigger) {
     .m3-fab--pc-hidden {
         display: none !important;
     }
+}
+
+:where(html.lf-tablet-pc) .m3-fab--pc-hidden {
+    display: none !important;
 }
 
 /* PC: sidebar TOC replaces FAB trigger (>= 1101px, matches sidebar breakpoint) */

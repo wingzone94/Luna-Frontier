@@ -5,12 +5,25 @@
     font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
     transition: font-variation-settings 0.3s cubic-bezier(0.2, 0, 0, 1);
     display: inline-block;
+    inline-size: 1em;
+    block-size: 1em;
+    flex-shrink: 0;
+    overflow: hidden;
     line-height: 1;
     word-wrap: normal;
     white-space: nowrap;
     direction: ltr;
     -webkit-font-feature-settings: 'liga';
+    font-feature-settings: 'liga';
     -webkit-font-smoothing: antialiased;
+}
+
+.material-symbols-outlined[data-icon]::before {
+    font-family: inherit;
+    font-feature-settings: inherit;
+    -webkit-font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    line-height: inherit;
 }
 
 /* Global Interaction triggers */

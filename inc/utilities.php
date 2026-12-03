@@ -9,12 +9,7 @@ function node_generate_product_link($url, $type = 'amazon') {
     return esc_url($url);
 }
 
-/**
- * 商品リンク ショートコード [m3_product]
- * [product_card] へ一本化済み。後方互換性のためエイリアスとして維持。
- * 既存記事で [m3_product] を使用していても正常に動作します。
- */
-add_shortcode('m3_product', 'node_product_card_shortcode');
+// 商品カードと旧 [m3_product] の登録は Luminous Nexus が所有する。
 // --- ユーティリティ ---
 
 function node_get_all_articles_per_page(): int {
@@ -107,6 +102,32 @@ function node_delete_total_published_posts_transient(...$args): void {
 add_action('save_post', 'node_delete_total_published_posts_transient');
 add_action('deleted_post', 'node_delete_total_published_posts_transient');
 add_action('transition_post_status', 'node_delete_total_published_posts_transient');
+
+/**
+ * The virtual archive is not a native post-type archive, so WP Super Cache
+ * does not include it in its usual post-update invalidation. Its URL API also
+ * clears /page/ descendants when publication changes shift the pagination.
+ */
+function node_invalidate_all_articles_page_cache( $post_id, $post = null ): void {
+    $post = $post instanceof WP_Post ? $post : get_post( $post_id );
+    if ( ! $post || 'post' !== $post->post_type || ! function_exists( 'wpsc_delete_url_cache' ) ) {
+        return;
+    }
+
+    // Flush once after all save/status hooks have finished updating the post.
+    if ( ! has_action( 'shutdown', 'node_purge_all_articles_page_cache' ) ) {
+        add_action( 'shutdown', 'node_purge_all_articles_page_cache' );
+    }
+}
+
+function node_purge_all_articles_page_cache(): void {
+    if ( function_exists( 'wpsc_delete_url_cache' ) ) {
+        wpsc_delete_url_cache( untrailingslashit( node_get_all_articles_url() ) );
+    }
+}
+
+add_action( 'save_post_post', 'node_invalidate_all_articles_page_cache', 10, 2 );
+add_action( 'deleted_post', 'node_invalidate_all_articles_page_cache', 10, 2 );
 
 function node_get_relative_date($post_id = null) {
 	$resolved_post_id = (int) ( $post_id ?: get_the_ID() );
@@ -249,8 +270,7 @@ function node_get_category_label_props($term) {
 
     return array(
         'color'      => $color,
-        // カテゴリラベルの文字色はライト/ダーク問わず常に白で固定する。
-        'on_color'   => '#ffffff',
+        'on_color'   => node_get_readable_text_color($color),
         'data_color' => $is_default ? '' : $color,
     );
 }
@@ -390,6 +410,14 @@ function node_generate_m3_colors() {
     $article_on_accent_container_dark = node_get_readable_text_color($article_accent_container_dark);
     ?>
     <style id="m3-dynamic-colors">
+        /*
+         * ここに出すのは「PHP でしか決まらない動的トークン」だけに限る（R2 で整理）。
+         * surface / on-surface / surface-container-* / outline 系は色が固定なので
+         * 正本は src/styles/_variables.css。以前は両方に定義があり、
+         * このインラインが後勝ちで CSS 側を潰していたため、
+         * _variables.css を編集しても色が変わらないという状態になっていた。
+         * 静的な色をこのブロックへ戻さないこと。
+         */
         :root {
             --md-sys-color-primary: <?php echo esc_attr($seed_color); ?>;
             --md-sys-color-on-primary: <?php echo esc_attr($on_primary); ?>;
@@ -399,13 +427,6 @@ function node_generate_m3_colors() {
             --node-article-on-accent: <?php echo esc_attr($article_on_accent); ?>;
             --node-article-accent-container: <?php echo esc_attr($article_accent_container); ?>;
             --node-article-on-accent-container: <?php echo esc_attr($article_on_accent_container); ?>;
-            --md-sys-color-surface: #FFF4E5; /* Warm Orange Background */
-            --md-sys-color-on-surface: #2b1700;
-            --md-sys-color-surface-container-low: #ffffff;
-            --md-sys-color-surface-container: #ffe8d1;
-            --md-sys-color-surface-container-high: #f7ddc6;
-            --md-sys-color-outline: #857362;
-            --md-sys-color-outline-variant: #d6c2b1;
         }
         [data-theme="dark"] {
             --md-sys-color-primary: <?php echo esc_attr($seed_color_dark); ?>;
@@ -416,46 +437,11 @@ function node_generate_m3_colors() {
             --node-article-on-accent: <?php echo esc_attr($article_on_accent_dark); ?>;
             --node-article-accent-container: <?php echo esc_attr($article_accent_container_dark); ?>;
             --node-article-on-accent-container: <?php echo esc_attr($article_on_accent_container_dark); ?>;
-            --md-sys-color-surface: #1e1b16;
-            --md-sys-color-on-surface: #ebe0d9;
-            --md-sys-color-surface-container-low: #25221b;
-            --md-sys-color-surface-container: #2a2720;
-            --md-sys-color-surface-container-high: #322f28;
         }
     </style>
     <?php
 }
 add_action('wp_head', 'node_generate_m3_colors');
-
-/**
- * 回遊導線に出すカテゴリを、記事数の多い順に返す。
- *
- * トップの「カテゴリから探す」とフッターのカテゴリ欄が同じ並びを見るための共通取得。
- * 「未分類」は行き先として意味を持たないので落とす。
- *
- * @param int $limit 取得件数の上限。
- * @return array<int, WP_Term> カテゴリの配列（該当なしは空配列）。
- */
-function node_get_navigation_categories( $limit = 12 ) {
-    $limit = max( 1, (int) $limit );
-
-    $args = array(
-        'taxonomy'   => 'category',
-        'hide_empty' => true,
-        'orderby'    => 'count',
-        'order'      => 'DESC',
-        'number'     => $limit,
-    );
-
-    $default_category = (int) get_option( 'default_category' );
-    if ( $default_category ) {
-        $args['exclude'] = array( $default_category );
-    }
-
-    $terms = get_terms( $args );
-
-    return is_wp_error( $terms ) ? array() : $terms;
-}
 
 /**
  * 表示用カテゴリから祖先カテゴリを除外する。
@@ -507,6 +493,36 @@ function node_deduplicate_post_categories( $categories ) {
 }
 
 /**
+ * フロントのバッジに出さないデフォルトカテゴリ（Uncategorized）を除く。
+ *
+ * @param array<int, WP_Term>|mixed $categories Category terms.
+ * @return array<int, WP_Term>
+ */
+function node_exclude_default_category( $categories ) {
+    if ( empty( $categories ) || ! is_array( $categories ) ) {
+        return array();
+    }
+
+    $default_id = (int) get_option( 'default_category' );
+    if ( ! $default_id ) {
+        return array_values( $categories );
+    }
+
+    $filtered = array();
+    foreach ( $categories as $category ) {
+        if ( ! $category || is_wp_error( $category ) || ! isset( $category->term_id ) ) {
+            continue;
+        }
+        if ( (int) $category->term_id === $default_id ) {
+            continue;
+        }
+        $filtered[] = $category;
+    }
+
+    return $filtered;
+}
+
+/**
  * 記事に付与されたカテゴリのうち、フロント表示用に整理した一覧を返す。
  *
  * @param int|null $post_id Post ID.
@@ -518,7 +534,7 @@ function node_get_post_categories_for_display( $post_id = null ) {
         return array();
     }
 
-    $assigned_categories = get_the_category( $post_id );
+    $assigned_categories = node_exclude_default_category( get_the_category( $post_id ) );
     $categories          = node_deduplicate_post_categories( $assigned_categories );
     $primary_id = absint( get_post_meta( $post_id, '_node_primary_category', true ) );
     if ( ! $primary_id ) {
@@ -598,7 +614,7 @@ function node_the_category_labels($post_id = null) {
         // PC(1001px〜)ではCSSで文字を隠しアイコン(📁)のみ表示。ホバー/フォーカスで
         // 上方向に「この記事に属しているカテゴリ表記です」の吹き出しを出す。
         echo '<span class="m3-article__category-label" tabindex="0" aria-label="CATEGORY: この記事に属しているカテゴリ表記です">'
-            . '<span class="material-symbols-outlined" aria-hidden="true">folder</span>'
+            . '<span class="material-symbols-outlined" data-icon="folder" aria-hidden="true"></span>'
             . '<span class="m3-article__category-label-text">CATEGORY</span>'
             . '<span class="m3-category-info-bubble" role="tooltip" aria-hidden="true">この記事に属しているカテゴリ表記です</span>'
             . '</span>';
@@ -649,7 +665,7 @@ function node_the_tag_labels($post_id = null) {
 
     echo '<div class="m3-article__tags">';
     echo '<span class="m3-article__footer-label">';
-    echo '<span class="material-symbols-outlined" aria-hidden="true">sell</span>';
+    echo '<span class="material-symbols-outlined" data-icon="sell" aria-hidden="true"></span>';
     echo 'TAGS';
     echo '</span>';
 
@@ -693,10 +709,10 @@ function node_the_post_badges($post_id = null, $mode = 'compact', $types = ['ai'
         echo '<span class="' . esc_attr($ai_class) . '" data-tooltip="' . esc_attr($ai_label) . '" title="' . esc_attr($ai_label) . '" aria-label="' . esc_attr($ai_label) . '"' . $pos_attr . '>';
         if ($mode === 'expressive') {
             echo '<span class="m3-ai-disclosure__glow"></span>';
-            echo '<span class="material-symbols-outlined m3-ai-disclosure__icon">auto_awesome</span>';
+            echo '<span class="material-symbols-outlined m3-ai-disclosure__icon" data-icon="auto_awesome"></span>';
             echo '<span class="m3-ai-disclosure__text">' . esc_html($ai_label) . '</span>';
         } else {
-            echo '<span class="material-symbols-outlined">auto_awesome</span>';
+            echo '<span class="material-symbols-outlined" data-icon="auto_awesome"></span>';
             if ($mode === 'full') {
                 echo '<span class="m3-label__text">' . esc_html($ai_label) . '</span>';
             }
@@ -721,8 +737,8 @@ function node_the_post_badges($post_id = null, $mode = 'compact', $types = ['ai'
             $pos_attr = ' data-tooltip-pos="left"';
         }
 
-        echo '<span class="' . esc_attr($sp_class) . '" data-tooltip="' . esc_attr($sponsor_tooltip) . '"' . $pos_attr . '>';
-        echo '<span class="material-symbols-outlined">info</span>';
+        echo '<span class="' . esc_attr($sp_class) . '" data-tooltip="' . esc_attr($sponsor_tooltip) . '" aria-label="' . esc_attr($sponsor_tooltip) . '"' . $pos_attr . '>';
+        echo '<span class="material-symbols-outlined" data-icon="info" aria-hidden="true"></span>';
         if ($mode === 'full') {
             echo '<span class="m3-label__text">' . esc_html($sponsor_text) . '</span>';
         }
@@ -746,7 +762,7 @@ function node_the_series_banner($post_id = null, $extra_class = '') {
     $style = $color ? ' style="--node-series-color: ' . esc_attr($color) . ';"' : '';
 
     echo '<span class="' . esc_attr($class) . '"' . $style . ' title="' . esc_attr($label) . '" aria-label="' . esc_attr($label) . '">';
-    echo '<span class="material-symbols-outlined" aria-hidden="true">auto_stories</span>';
+    echo '<span class="material-symbols-outlined" data-icon="auto_stories" aria-hidden="true"></span>';
     echo '<span>' . esc_html($series_position['index'] . ' / ' . $series_position['total']) . '</span>';
     echo '</span>';
 }
@@ -960,7 +976,7 @@ function node_get_article_ranking_info($post_id = null) {
 /**
  * テーマの build.json（リリース毎のビルド識別子）を読む
  *
- * 同日リリースはバージョンを上げず node.zip だけ更新する運用のため、
+ * 同じPreview版で luna.zip を更新する運用のため、
  * バージョンとは独立にビルドを識別する手段としてリリース時に生成される。
  * 存在しない（旧ビルド・開発中）場合は null。
  */
@@ -1019,4 +1035,85 @@ function node_footer_menu_fallback() {
         echo '<li><a href="' . esc_url( $contact_url ) . '">お問い合わせ</a></li>';
     }
     echo '</ul>';
+}
+
+/**
+ * 記事抜粋を日本語の文・単語途中で不自然に切らないプレーンテキストとして返す。
+ *
+ * 手動抜粋がある場合はそれを尊重し、自動抜粋では WordPress 標準の
+ * 55 語切断（[…]）を避けて文末句点または単語境界で整える。
+ *
+ * @param int|WP_Post|null $post      Post ID or object.
+ * @param int              $max_chars Maximum length in characters for auto-excerpts.
+ * @return string
+ */
+function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
+    $post_obj = get_post( $post );
+    if ( ! $post_obj instanceof WP_Post || post_password_required( $post_obj ) ) {
+        return '';
+    }
+
+    $max_chars = max( 20, $max_chars );
+
+    if ( has_excerpt( $post_obj ) ) {
+        $raw_excerpt       = trim( (string) $post_obj->post_excerpt );
+        $has_auto_ellipsis = 1 === preg_match( '/\[\s*(?:…|&hellip;|&#8230;|\.\.\.)\s*\]\s*$/u', $raw_excerpt );
+        if ( ! $has_auto_ellipsis || '' === trim( (string) $post_obj->post_content ) ) {
+            $text = strip_shortcodes( $raw_excerpt );
+            $text = wp_strip_all_tags( $text );
+            $text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+            $text = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+            $text = (string) preg_replace( '/\s*\[\s*(?:…|\.\.\.)\s*\]\s*$/u', '…', $text );
+            return $text;
+        }
+    }
+
+    $content = (string) $post_obj->post_content;
+    if ( function_exists( 'excerpt_remove_blocks' ) ) {
+        $content = excerpt_remove_blocks( $content );
+    }
+    if ( function_exists( 'excerpt_remove_footnotes' ) ) {
+        $content = excerpt_remove_footnotes( $content );
+    }
+    $content = strip_shortcodes( $content );
+    $without_captions = (string) preg_replace( '/<figcaption\b[^>]*>.*?<\/figcaption>/is', ' ', $content );
+    $without_captions = (string) preg_replace( '/<\/(?:p|h[1-6]|li|div|blockquote|figcaption)>/i', '$0 ', $without_captions );
+    $text             = html_entity_decode( wp_strip_all_tags( $without_captions ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+    $text             = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+    if ( '' === $text ) {
+        $content_with_spaces = (string) preg_replace( '/<\/(?:p|h[1-6]|li|div|blockquote|figcaption)>/i', '$0 ', $content );
+        $text                = html_entity_decode( wp_strip_all_tags( $content_with_spaces ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $text                = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
+    }
+
+    if ( '' === $text || mb_strlen( $text, 'UTF-8' ) <= $max_chars ) {
+        return $text;
+    }
+
+    $slice    = mb_substr( $text, 0, $max_chars, 'UTF-8' );
+    $min_keep = max( 24, (int) floor( $max_chars * 0.25 ) );
+
+    // Prefer ending cleanly on the last sentence-ending punctuation within range.
+    if ( preg_match_all( '/[。！？][」』）\)]*/u', $slice, $matches, PREG_OFFSET_CAPTURE ) ) {
+        $last      = end( $matches[0] );
+        $byte_end  = $last[1] + strlen( $last[0] );
+        $char_end  = mb_strlen( substr( $slice, 0, $byte_end ), 'UTF-8' );
+        if ( $char_end >= $min_keep ) {
+            return mb_substr( $slice, 0, $char_end, 'UTF-8' );
+        }
+    }
+
+    // Avoid cutting inside an ASCII word/number sequence when truncating.
+    $next_char = mb_substr( $text, $max_chars, 1, 'UTF-8' );
+    $last_char = mb_substr( $slice, -1, 1, 'UTF-8' );
+    if ( preg_match( '/[A-Za-z0-9_-]/u', $last_char ) && preg_match( '/[A-Za-z0-9_-]/u', $next_char ) ) {
+        if ( preg_match( '/^(.*[^A-Za-z0-9_-])[A-Za-z0-9_-]+$/u', $slice, $word_match ) ) {
+            if ( mb_strlen( $word_match[1], 'UTF-8' ) >= $min_keep ) {
+                $slice = $word_match[1];
+            }
+        }
+    }
+
+    $slice = (string) preg_replace( '/[\s、,・:：;；「『（(\[\-]+$/u', '', $slice );
+    return '' !== $slice ? $slice . '…' : mb_substr( $text, 0, $max_chars, 'UTF-8' ) . '…';
 }

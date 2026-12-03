@@ -101,4 +101,31 @@ class Node_Primary_Category_Test extends WP_UnitTestCase {
 		$this->assertSame( $primary_id, (int) $categories[0]->term_id );
 		$this->assertSame( $fallback_id, (int) $categories[1]->term_id );
 	}
+
+	public function test_display_categories_omit_default_category(): void {
+		$post_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$named_id   = (int) self::factory()->term->create( [ 'taxonomy' => 'category', 'name' => 'Named Category' ] );
+		$default_id = (int) get_option( 'default_category' );
+
+		wp_set_object_terms( $post_id, [ $default_id, $named_id ], 'category' );
+
+		$ids = array_map(
+			static function ( $term ) {
+				return (int) $term->term_id;
+			},
+			node_get_post_categories_for_display( $post_id )
+		);
+
+		$this->assertNotContains( $default_id, $ids );
+		$this->assertContains( $named_id, $ids );
+	}
+
+	public function test_display_categories_are_empty_when_only_default_category_is_assigned(): void {
+		$post_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$default_id = (int) get_option( 'default_category' );
+
+		wp_set_object_terms( $post_id, [ $default_id ], 'category' );
+
+		$this->assertSame( array(), node_get_post_categories_for_display( $post_id ) );
+	}
 }

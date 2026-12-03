@@ -1,6 +1,4 @@
 <?php
-
-declare(strict_types=1);
 /**
  * Node テーマ組み込みブログカード
  *
@@ -38,13 +36,170 @@ function node_is_internal_url( string $url ): bool {
  * @return int 投稿 ID（見つからなければ 0）。
  */
 function node_internal_url_to_postid( string $url ): int {
+	if ( ! node_is_internal_url( $url ) ) {
+		return 0;
+	}
 	$post_id = url_to_postid( $url );
 	if ( ! $post_id ) {
 		// home 側のスキームへ揃えて再試行（http/https 混在対策）。
 		$post_id = url_to_postid( set_url_scheme( $url ) );
 	}
+	if ( ! $post_id ) {
+		// 通常の公開クエリは変更せず、この URL 解決中だけ予約投稿も検索する。
+		$include_scheduled = static function ( WP_Query $query ): void {
+			$query->set( 'post_status', array( 'publish', 'future' ) );
+		};
+		add_action( 'pre_get_posts', $include_scheduled );
+		try {
+			$post_id = url_to_postid( set_url_scheme( $url ) );
+		} finally {
+			remove_action( 'pre_get_posts', $include_scheduled );
+		}
+	}
 
 	return (int) $post_id;
+}
+
+/** 公開済み記事、または予約記事のカード用メタデータを毎回最新状態から取得する。 */
+function node_blogcard_internal_ogp( string $url, ?int $post_id = null ) {
+	$post_id = $post_id ?? node_internal_url_to_postid( $url );
+	if ( ! $post_id ) {
+		return false;
+	}
+	$post = get_post( $post_id );
+	if ( ! $post instanceof WP_Post || '' !== $post->post_password
+		|| ! is_post_type_viewable( $post->post_type )
+		|| ! in_array( $post->post_status, array( 'publish', 'future' ), true ) ) {
+		return false;
+	}
+
+	$is_scheduled = 'future' === $post->post_status;
+	return array(
+		'title'        => get_the_title( $post ),
+		'description'  => $is_scheduled ? '' : get_the_excerpt( $post ),
+		'image'        => get_the_post_thumbnail_url( $post, 'large' ) ?: '',
+		'site_name'    => get_bloginfo( 'name' ),
+		'is_internal'  => true,
+		'favicon'      => get_site_icon_url( 32 ) ?: '',
+		'post_id'       => $post->ID,
+		'canonical_url' => $is_scheduled ? '' : (string) get_permalink( $post ),
+		'scheduled_id' => $is_scheduled ? $post->ID : 0,
+		'publish_at'   => $is_scheduled ? (int) get_post_timestamp( $post ) : 0,
+	);
+}
+
+/** Keep explicit endpoints (split content, comments, embeds) when replacing the base URL. */
+function node_blogcard_normalize_internal_url( string $url, string $canonical ): string {
+	if ( '' === $canonical ) {
+		return $url;
+	}
+	global $wp_rewrite;
+	$path = untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+	$base = untrailingslashit( (string) wp_parse_url( $canonical, PHP_URL_PATH ) );
+	if ( $wp_rewrite->using_permalinks() && str_starts_with( $path, $base . '/' ) ) {
+		$suffix = substr( $path, strlen( $base ) + 1 );
+		$comment_base = preg_quote( $wp_rewrite->comments_pagination_base, '~' );
+		$paging_base  = preg_quote( $wp_rewrite->pagination_base, '~' );
+		$is_endpoint  = preg_match( "~^(?:[1-9][0-9]*|{$comment_base}-[1-9][0-9]*|{$paging_base}/[1-9][0-9]*|embed|trackback|feed(?:/(?:rss2?|rdf|atom))?)$~D", $suffix );
+		// Preserve registered plugin endpoints when the path alone resolves to this post.
+		if ( ! $is_endpoint && $wp_rewrite->endpoints ) {
+			$path_only = preg_split( '/[?#]/', $url, 2 )[0];
+			$resolved  = url_to_postid( $path_only );
+			$is_endpoint = $resolved && $resolved === url_to_postid( $canonical );
+		}
+		if ( $is_endpoint ) {
+			$parts = explode( '?', explode( '#', $canonical, 2 )[0], 2 );
+			$canonical = user_trailingslashit( trailingslashit( $parts[0] ) . $suffix, 'single_paged' );
+			if ( isset( $parts[1] ) ) {
+				$canonical .= '?' . $parts[1];
+			}
+		}
+	}
+	$query  = (string) wp_parse_url( $url, PHP_URL_QUERY );
+	$target = node_merge_url_query( $canonical, $query, array(
+		'p', 'page_id', 'attachment_id', 'post_type', 'name', 'pagename', 'preview', 'preview_id', 'preview_nonce',
+	) );
+	$fragment = wp_parse_url( $url, PHP_URL_FRAGMENT );
+	return is_string( $fragment ) ? explode( '#', $target, 2 )[0] . '#' . $fragment : $target;
+}
+
+/**
+ * 公開アーカイブのメタ情報を WP API から構築し、自己 HTTP を行わない。
+ * 解決不能 URL（非公開化された投稿を含む）は失敗扱いとする。
+ */
+function node_blogcard_internal_archive_ogp( string $url ) {
+	$normalize = static fn( string $link ): string => untrailingslashit( set_url_scheme( $link ) );
+	$target = $normalize( $url );
+	$title = '';
+	$description = '';
+	if ( $target === $normalize( home_url( '/' ) ) ) {
+		$title = get_bloginfo( 'name' );
+		$description = get_bloginfo( 'description' );
+	} else {
+		// クエリ形式・階層 taxonomy も正規リンクとの一致時だけ採用する。
+		$slug = rawurldecode( basename( untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) ) ) );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		foreach ( get_taxonomies( array( 'public' => true ), 'objects' ) as $taxonomy ) {
+			$args = array( 'taxonomy' => $taxonomy->name, 'hide_empty' => false, 'slug' => $slug );
+			if ( 'category' === $taxonomy->name && isset( $query['cat'] ) ) {
+				unset( $args['slug'] );
+				$args['include'] = array( absint( $query['cat'] ) );
+			} elseif ( $taxonomy->query_var && isset( $query[ $taxonomy->query_var ] ) && is_string( $query[ $taxonomy->query_var ] ) ) {
+				$args['slug'] = $query[ $taxonomy->query_var ];
+			}
+			$terms = get_terms( $args );
+			foreach ( is_wp_error( $terms ) ? array() : $terms as $term ) {
+				$link = get_term_link( $term );
+				if ( ! is_wp_error( $link ) && $target === $normalize( $link ) ) {
+					$title = $term->name;
+					$description = wp_strip_all_tags( $term->description );
+					break 2;
+				}
+			}
+		}
+		if ( '' === $title ) {
+			foreach ( get_post_types( array( 'publicly_queryable' => true, 'has_archive' => true ), 'objects' ) as $type ) {
+				if ( is_array( $type->rewrite ) && ! array_key_exists( 'with_front', $type->rewrite ) ) {
+					continue;
+				}
+				$link = get_post_type_archive_link( $type->name );
+				if ( $link && $target === $normalize( $link ) ) {
+					$title = $type->labels->name;
+					break;
+				}
+			}
+		}
+	}
+	return '' === $title ? false : array(
+		'title' => $title,
+		'description' => $description,
+		'image' => '',
+		'site_name' => get_bloginfo( 'name' ),
+		'is_internal' => true,
+		'favicon' => get_site_icon_url( 32 ) ?: '',
+	);
+}
+
+/** 24時間超は日数のみ。24時間以下は分未満を切り上げる。 */
+function node_blogcard_countdown( int $publish_at ): string {
+	$remaining = $publish_at - time();
+	if ( $remaining <= 0 ) {
+		return __( '公開準備中です。', 'node' );
+	}
+	if ( $remaining > DAY_IN_SECONDS ) {
+		return sprintf(
+			/* translators: %d: whole days until publication. */
+			__( '公開まであと%d日', 'node' ),
+			intdiv( $remaining, DAY_IN_SECONDS )
+		);
+	}
+	$minutes = (int) ceil( $remaining / MINUTE_IN_SECONDS );
+	return sprintf(
+		/* translators: 1: hours until publication, 2: remaining minutes. */
+		__( '公開まであと%1$d時間%2$d分', 'node' ),
+		intdiv( $minutes, 60 ),
+		$minutes % 60
+	);
 }
 
 /**
@@ -58,6 +213,11 @@ function node_get_ogp_data( string $url ) {
 	if ( empty( $url ) ) {
 		return false;
 	}
+	// 内部 URL は毎回公開状態を確認。過去の HTTP キャッシュは再利用しない。
+	if ( node_is_internal_url( $url ) ) {
+		$post_id = node_internal_url_to_postid( $url );
+		return $post_id ? node_blogcard_internal_ogp( $url, $post_id ) : node_blogcard_internal_archive_ogp( $url );
+	}
 
 	$transient_key = 'node_ogp_' . md5( $url );
 	$cached        = get_transient( $transient_key );
@@ -65,7 +225,7 @@ function node_get_ogp_data( string $url ) {
 		return $cached;
 	}
 	// 取得失敗は負のキャッシュとして記録する。これが無いと、失敗する URL では
-	// レンダーのたびに 15 秒タイムアウトの外部 HTTP が走り表示が遅延する。
+	// レンダーのたびに 外部取得タイムアウトの外部 HTTP が走り表示が遅延する。
 	if ( node_blogcard_fetch_failure_marker() === $cached ) {
 		return false;
 	}
@@ -79,24 +239,11 @@ function node_get_ogp_data( string $url ) {
 		'is_internal' => false,
 	);
 
-	if ( node_is_internal_url( $url ) ) {
-		$post_id = node_internal_url_to_postid( $url );
-		if ( $post_id ) {
-			$ogp['title']       = get_the_title( $post_id );
-			$ogp['description'] = get_the_excerpt( $post_id );
-			$ogp['image']       = get_the_post_thumbnail_url( $post_id, 'large' ) ?: '';
-			$ogp['site_name']   = get_bloginfo( 'name' );
-			$ogp['is_internal'] = true;
-			$ogp['favicon']     = get_site_icon_url( 32 ) ?: '';
-			set_transient( $transient_key, $ogp, WEEK_IN_SECONDS );
-			return $ogp;
-		}
-	}
-
 	$response = wp_safe_remote_get(
 		$url,
 		array(
-			'timeout'    => 15,
+			'timeout'             => 4,
+			'limit_response_size' => 512 * KB_IN_BYTES,
 			// ゲームストア（任天堂・PlayStation・Xbox 等）はボット防御下にあり、
 			// 「compatible; ...」型の自己申告ボット UA では 403 を返す。同梱の
 			// node-library と同じブラウザ UA に揃えて商品ページを取得できるようにする。
@@ -247,7 +394,7 @@ function node_blogcard_fetch_failure_marker(): string {
  * @return false
  */
 function node_blogcard_cache_failure( string $transient_key ) {
-	set_transient( $transient_key, node_blogcard_fetch_failure_marker(), 6 * HOUR_IN_SECONDS );
+	set_transient( $transient_key, node_blogcard_fetch_failure_marker(), 5 * MINUTE_IN_SECONDS );
 	return false;
 }
 
@@ -415,7 +562,7 @@ function node_json_ld_image_url( $image ): string {
  * @return string
  */
 function node_get_luminous_core_card_image(): string {
-	return get_template_directory_uri() . '/assets/images/luminous-core-card-image.png';
+	return node_local_image_relative_url( get_template_directory_uri() . '/assets/images/luminous-core-card-image-m3.webp' );
 }
 
 /**
@@ -440,12 +587,16 @@ function node_is_luminous_core_host( string $host ): bool {
  * @return string
  */
 function node_blogcard_markup( array $ogp, string $url ): string {
+	if ( ! empty( $ogp['canonical_url'] ) && ! empty( $ogp['is_internal'] ) ) {
+		$url = node_blogcard_normalize_internal_url( $url, $ogp['canonical_url'] );
+	}
 	$url = esc_url_raw( $url );
 	if ( empty( $url ) || empty( $ogp['title'] ) ) {
 		return '';
 	}
 
 	$is_internal = ! empty( $ogp['is_internal'] );
+	$is_scheduled = $is_internal && ! empty( $ogp['scheduled_id'] ) && ! empty( $ogp['publish_at'] );
 	$modifier    = $is_internal ? 'm3-blogcard--internal' : 'm3-blogcard--external';
 	if ( ! empty( $ogp['store'] ) ) {
 		// ゲームストアの商品ページは、プラットフォーム色のアクセントとストア名バッジを付ける。
@@ -480,7 +631,7 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 	// <a> の中にインタラクティブ要素を入れ子にせずに独立してクリックできるようにする。
 	ob_start();
 	?>
-	<div class="m3-blogcard-wrap">
+	<div class="m3-blogcard-wrap"<?php if ( $is_scheduled ) : ?> data-node-scheduled-post="<?php echo esc_attr( (string) $ogp['scheduled_id'] ); ?>"<?php elseif ( ! empty( $ogp['post_id'] ) ) : ?> data-node-blogcard-post="<?php echo esc_attr( (string) $ogp['post_id'] ); ?>"<?php endif; ?>>
 		<div class="m3-blogcard m3-reveal <?php echo esc_attr( $modifier ); ?>">
 			<div class="m3-blogcard__body">
 				<?php if ( ! empty( $ogp['image'] ) ) : ?>
@@ -494,15 +645,27 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 					</div>
 				<?php endif; ?>
 				<div class="m3-blogcard__text">
+					<?php if ( $is_scheduled ) : ?>
+					<span class="m3-blogcard__overlay">
+					<?php else : ?>
 					<a class="m3-blogcard__overlay" href="<?php echo esc_url( $url ); ?>"
 					   aria-label="<?php echo esc_attr( $aria_label ); ?>"
 					   <?php echo $is_internal ? '' : 'target="_blank" rel="noopener noreferrer"'; ?>>
+					<?php endif; ?>
 						<span class="m3-blogcard__title"><?php echo esc_html( $title ); ?></span>
 						<?php if ( ! $is_internal ) : ?>
-							<span class="m3-blogcard__external-icon material-symbols-outlined" aria-hidden="true">open_in_new</span>
+							<span class="m3-blogcard__external-icon material-symbols-outlined" data-icon="open_in_new" aria-hidden="true"></span>
 						<?php endif; ?>
-					</a>
-					<?php if ( ! empty( $ogp['description'] ) ) : ?>
+					<?php echo $is_scheduled ? '</span>' : '</a>'; ?>
+					<?php if ( $is_scheduled ) : ?>
+					<p class="m3-blogcard__schedule"><span><?php
+						echo esc_html( sprintf(
+							/* translators: %s: scheduled publication date and time in the site timezone. */
+							__( 'この記事は%sに公開されます。', 'node' ),
+							wp_date( 'n月j日 G時i分', (int) $ogp['publish_at'] )
+						) );
+					?></span><span class="m3-blogcard__countdown" data-publish-at="<?php echo esc_attr( (string) $ogp['publish_at'] ); ?>"><?php echo esc_html( node_blogcard_countdown( (int) $ogp['publish_at'] ) ); ?></span></p>
+					<?php elseif ( ! empty( $ogp['description'] ) ) : ?>
 						<p class="m3-blogcard__description"><?php echo esc_html( wp_trim_words( $ogp['description'], 40 ) ); ?></p>
 					<?php endif; ?>
 					<div class="m3-blogcard__footer">
@@ -517,10 +680,10 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 						</span>
 						<span class="m3-blogcard__actions">
 							<button type="button" class="m3-blogcard__action m3-blogcard__action--copy" data-url="<?php echo esc_url( $url ); ?>" data-share-title="<?php echo esc_attr( $share_title ); ?>" title="<?php esc_attr_e( 'リンクをコピー', 'node' ); ?>" aria-label="<?php esc_attr_e( 'リンクをコピー', 'node' ); ?>">
-								<span class="material-symbols-outlined m3-blogcard__action-icon" aria-hidden="true">content_copy</span>
+								<span class="material-symbols-outlined m3-blogcard__action-icon" data-icon="content_copy" aria-hidden="true"></span>
 							</button>
 							<button type="button" class="m3-blogcard__action m3-blogcard__action--share" data-url="<?php echo esc_url( $url ); ?>" data-share-title="<?php echo esc_attr( $share_title ); ?>" title="<?php esc_attr_e( 'シェア', 'node' ); ?>" aria-label="<?php esc_attr_e( 'シェアする', 'node' ); ?>">
-								<span class="material-symbols-outlined m3-blogcard__action-icon" aria-hidden="true">share</span>
+								<span class="material-symbols-outlined m3-blogcard__action-icon" data-icon="share" aria-hidden="true"></span>
 							</button>
 						</span>
 					</div>
@@ -677,19 +840,36 @@ function node_blogcard_generic_fallback_ogp( string $url ): array {
 }
 
 /**
- * OGP 取得に失敗した URL のフォールバックを生成する。
+ * 内部 URL が記事として解決できないときの表示。
+ *
+ * 存在しない記事をカードに仕立てると読者に誤った期待を与えるため、
+ * 外部 URL のようなフォールバックカードにはせずリンクにもしない。
+ *
+ * @param string $url リンク先 URL。
+ * @return string
  */
 function node_blogcard_fallback_markup( string $url ): string {
 	$url = esc_url_raw( $url );
-	if ( empty( $url ) ) {
+	if ( '' === $url ) {
 		return '';
 	}
 
-	if ( node_is_internal_url( $url ) ) {
-		return '<span class="m3-blogcard__fallback m3-blogcard__fallback--missing">' . esc_html( $url ) . '</span>';
+	return '<span class="m3-blogcard__fallback m3-blogcard__fallback--missing">' . esc_html( $url ) . '</span>';
+}
+
+/**
+ * ブログカード化できない URL を通常リンクとして表示する。
+ *
+ * @param string $url リンク先 URL。
+ * @return string
+ */
+function node_blogcard_plain_link( string $url ): string {
+	$url = esc_url_raw( $url );
+	if ( '' === $url ) {
+		return '';
 	}
 
-	return '<a class="m3-blogcard__fallback" href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>';
+	return '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>';
 }
 
 /**
@@ -709,7 +889,10 @@ function node_render_blogcard( string $url, bool $brand_override = false, array 
 	}
 
 	$store = node_store_provider( $url );
-	$ogp   = node_get_ogp_data( $url );
+	$has_manual_override = ! node_is_internal_url( $url )
+		&& '' !== trim( (string) ( $overrides['title'] ?? '' ) )
+		&& ( '' !== trim( (string) ( $overrides['description'] ?? '' ) ) || '' !== trim( (string) ( $overrides['image'] ?? '' ) ) );
+	$ogp   = $has_manual_override ? false : node_get_ogp_data( $url );
 
 	if ( ! empty( $store ) ) {
 		// ストア側のボット防御でメタが取れなくても、URL から組み立てた情報でカードにする
@@ -722,18 +905,6 @@ function node_render_blogcard( string $url, bool $brand_override = false, array 
 		} else {
 			$ogp['store']     = $store['slug'];
 			$ogp['site_name'] = $store['name'];
-			// 商品 ID と一致したストアの題名を OGP より優先する。
-			$verified_title = '';
-			if ( 'nintendo' === $store['slug'] ) {
-				$verified_title = node_nintendo_store_lookup( $url )['title'];
-			} elseif ( 'playstation' === $store['slug'] ) {
-				$verified_title = node_playstation_store_title( $url );
-			} elseif ( 'xbox' === $store['slug'] ) {
-				$verified_title = node_microsoft_store_title( $url );
-			}
-			if ( '' !== $verified_title ) {
-				$ogp['title'] = $verified_title;
-			}
 		}
 	}
 
@@ -787,10 +958,7 @@ function node_blogcard_apply_overrides( $ogp, array $overrides, string $url ) {
 	$description = trim( (string) ( $overrides['description'] ?? '' ) );
 	$image       = trim( (string) ( $overrides['image'] ?? '' ) );
 
-	// サムネイルを出すかどうか（既定は「取得できたら出す」）。
-	$hide_image = array_key_exists( 'show_image', $overrides ) && ! $overrides['show_image'];
-
-	if ( '' === $title && '' === $description && '' === $image && ! $hide_image ) {
+	if ( '' === $title && '' === $description && '' === $image ) {
 		return $ogp;
 	}
 
@@ -824,11 +992,6 @@ function node_blogcard_apply_overrides( $ogp, array $overrides, string $url ) {
 	}
 	if ( '' !== $image ) {
 		$ogp['image'] = esc_url_raw( $image );
-	}
-
-	// 非表示指定は最後に適用する（手動指定の画像より優先）。
-	if ( $hide_image ) {
-		$ogp['image'] = '';
 	}
 
 	return $ogp;
@@ -877,7 +1040,45 @@ function node_blogcard_defer( string $html ): string {
 		return '';
 	}
 
-	return '<div class="node-blogcard-slot">' . base64_encode( $html ) . '</div>';
+	$payload = base64_encode( $html );
+	$signature = hash_hmac( 'sha256', $payload, wp_salt( 'nonce' ) );
+	return '<div class="node-blogcard-slot" data-sig="' . esc_attr( $signature ) . '">' . $payload . '</div>';
+}
+
+/** Refresh signed slots in memory. Avoid rendering excerpts or persisting oEmbed metadata. */
+function node_blogcard_refresh_internal_slot( string $html ): string {
+	$tags = new WP_HTML_Tag_Processor( $html );
+	if ( ! $tags->next_tag( array( 'class_name' => 'm3-blogcard-wrap' ) ) ) {
+		return $html;
+	}
+	$post_id = (int) $tags->get_attribute( 'data-node-blogcard-post' );
+	if ( ! $tags->next_tag( array( 'class_name' => 'm3-blogcard--internal' ) )
+		|| ! $tags->next_tag( array( 'tag_name' => 'A', 'class_name' => 'm3-blogcard__overlay' ) ) ) {
+		return $html;
+	}
+	$url = (string) $tags->get_attribute( 'href' );
+	if ( ! node_is_internal_url( $url ) ) {
+		return '';
+	}
+	$post_id = $post_id ?: node_internal_url_to_postid( $url );
+	if ( ! $post_id ) {
+		return node_blogcard_internal_archive_ogp( $url ) ? $html : '';
+	}
+	$post = get_post( $post_id );
+	if ( ! $post || 'publish' !== $post->post_status || '' !== $post->post_password || ! is_post_type_viewable( $post->post_type ) ) {
+		return '';
+	}
+	$canonical = node_blogcard_normalize_internal_url( $url, (string) get_permalink( $post ) );
+	if ( $canonical === $url ) {
+		return $html;
+	}
+	$tags->set_attribute( 'href', $canonical );
+	while ( $tags->next_tag( 'BUTTON' ) ) {
+		if ( $tags->get_attribute( 'data-url' ) === $url ) {
+			$tags->set_attribute( 'data-url', $canonical );
+		}
+	}
+	return $tags->get_updated_html();
 }
 
 /**
@@ -892,10 +1093,26 @@ function node_blogcard_hydrate( string $content ): string {
 	}
 
 	return (string) preg_replace_callback(
-		'#<div class="node-blogcard-slot">([A-Za-z0-9+/=]+)</div>#',
+		'#<div class="node-blogcard-slot"(?: data-sig="([^"]*)")?>([A-Za-z0-9+/=]+)</div>#',
 		static function ( array $m ): string {
-			$decoded = base64_decode( $m[1], true );
-			return false === $decoded ? '' : $decoded;
+			// 旧形式・salt 更新・改ざんは破棄。未署名 HTML は絶対に展開しない。
+			$expected = hash_hmac( 'sha256', $m[2], wp_salt( 'nonce' ) );
+			if ( ! hash_equals( $expected, $m[1] ) ) {
+				return '';
+			}
+			$decoded = base64_decode( $m[2], true );
+			// oEmbed の保存済みプレースホルダでも予定変更・公開・下書きへの戻しを反映する。
+			if ( false !== $decoded && preg_match( '/data-node-scheduled-post="([0-9]+)"/', $decoded, $scheduled ) ) {
+				$post = get_post( (int) $scheduled[1] );
+				if ( ! $post || ! in_array( $post->post_status, array( 'future', 'publish' ), true ) || '' !== $post->post_password ) {
+					return '';
+				}
+				return node_render_blogcard( get_permalink( $post ) );
+			}
+			if ( false === $decoded ) {
+				return '';
+			}
+			return str_contains( $decoded, 'm3-blogcard--internal' ) ? node_blogcard_refresh_internal_slot( $decoded ) : $decoded;
 		},
 		$content
 	);
@@ -973,7 +1190,7 @@ function node_is_google_maps_url( string $url ): bool {
 	$host = (string) preg_replace( '/^www\./', '', $host );
 	$path = (string) parse_url( $url, PHP_URL_PATH );
 
-	if ( in_array( $host, array( 'maps.app.goo.gl', 'goo.gl' ), true ) ) {
+	if ( 'maps.app.goo.gl' === $host || ( 'goo.gl' === $host && str_starts_with( $path, '/maps' ) ) ) {
 		return true;
 	}
 
@@ -1014,7 +1231,7 @@ function node_maps_embed_html( string $url ): string {
  */
 function node_youtube_video_id( string $url, string $host, string $path ): string {
 	if ( 'youtu.be' === $host ) {
-		return (string) preg_replace( '#^/([\w-]{6,})\b.*#', '$1', $path );
+		return preg_match( '#^/([\w-]{6,})(?:/|$)#', $path, $m ) ? $m[1] : '';
 	}
 
 	if ( in_array( $host, array( 'youtube.com', 'm.youtube.com' ), true ) ) {
@@ -1043,7 +1260,7 @@ function node_youtube_video_id( string $url, string $host, string $path ): strin
  * @return string 埋め込み用 src（該当しなければ空文字）。
  */
 function node_google_maps_embed_src( string $url, string $host, string $path ): string {
-	$is_short = in_array( $host, array( 'maps.app.goo.gl', 'goo.gl' ), true );
+	$is_short = 'maps.app.goo.gl' === $host || ( 'goo.gl' === $host && str_starts_with( $path, '/maps' ) );
 	$is_maps  = ( str_ends_with( $host, 'google.com' ) || str_starts_with( $host, 'maps.google.' ) )
 		&& ( str_starts_with( $path, '/maps' ) || '' !== (string) parse_url( $url, PHP_URL_QUERY ) );
 
@@ -1231,7 +1448,6 @@ function node_blogcard_shortcode( $atts ): string {
 			'title'       => '',
 			'description' => '',
 			'image'       => '',
-			'show_image'  => 'true',
 		),
 		$atts,
 		'blogcard'
@@ -1244,8 +1460,6 @@ function node_blogcard_shortcode( $atts ): string {
 			'title'       => (string) $atts['title'],
 			'description' => (string) $atts['description'],
 			'image'       => (string) $atts['image'],
-			// `show_image="false"` / `"no"` / `"0"` でサムネイルを消す。
-			'show_image'  => ! in_array( strtolower( trim( (string) $atts['show_image'] ) ), array( 'false', 'no', '0', 'off' ), true ),
 		)
 	);
 }
@@ -1301,7 +1515,7 @@ function node_register_maps_oembed_route(): void {
 		'/maps-oembed',
 		array(
 			'methods'             => 'GET',
-			'permission_callback' => '__return_true',
+			'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ),
 			'callback'            => 'node_maps_oembed_response',
 			'args'                => array(
 				'url' => array(
@@ -1368,7 +1582,7 @@ function node_pre_oembed_maps_result( $result, $url, $args ) {
  * 自サイト URL の oEmbed 取得を短絡し、内部カードを直接返す。
  *
  * 自サイト埋め込みは WordPress の自己 oEmbed（ループバック HTTP 要求）に依存し、要求の
- * 成否・タイミングでカードが出たり出なかったりする。ここで url_to_postid ベースに短絡して
+ * 成否・タイミングでカードが出たり出なかったりする。ここですべての内部 URL を短絡して
  * ループバックを完全に排除し、内部カードを毎回確実に生成する。node_blogcard_defer() で
  * base64 プレースホルダ化しているため、キャッシュ後の別リクエストでも復元できる。
  *
@@ -1379,179 +1593,16 @@ function node_pre_oembed_maps_result( $result, $url, $args ) {
  */
 function node_pre_oembed_internal_result( $result, $url, $args ) {
 	unset( $args );
-	if ( null !== $result || ! node_is_internal_url( (string) $url ) || ! node_internal_url_to_postid( (string) $url ) ) {
+	if ( null !== $result || ! node_is_internal_url( (string) $url ) ) {
 		return $result;
 	}
 
 	$card = node_render_blogcard( (string) $url );
-	if ( '' === $card || str_contains( $card, 'm3-blogcard__fallback' ) ) {
-		return $result;
-	}
-
-	return node_blogcard_defer( $card );
-}
-
-/**
- * ブロックエディタ用: `node/blogcard` ブロックのフロント側レンダリング。
- *
- * @param array<string, mixed> $attributes ブロック属性。
- * @return string
- */
-function node_render_blogcard_block( array $attributes ): string {
-	$url = esc_url_raw( (string) ( $attributes['url'] ?? '' ) );
-	if ( '' === $url ) {
-		return '';
-	}
-
-	return node_render_blogcard(
-		$url,
-		false,
-		array(
-			'title'       => (string) ( $attributes['title'] ?? '' ),
-			'description' => (string) ( $attributes['description'] ?? '' ),
-			'image'       => (string) ( $attributes['image'] ?? '' ),
-			'show_image'  => ! array_key_exists( 'showImage', $attributes ) || (bool) $attributes['showImage'],
-		)
-	);
-}
-
-/**
- * `node/blogcard` ブロックを登録する。
- *
- * エディタ上でカードのプレビューを出すためのブロック。URL 単独行の自動変換
- * （oEmbed 経路）はそのまま残るため、既存記事の書き方は変わらない。
- */
-function node_register_blogcard_block(): void {
-	if ( ! function_exists( 'register_block_type' ) ) {
-		return;
-	}
-
-	register_block_type(
-		'node/blogcard',
-		array(
-			'api_version'     => 2,
-			'attributes'      => array(
-				'url'         => array(
-					'type'    => 'string',
-					'default' => '',
-				),
-				'title'       => array(
-					'type'    => 'string',
-					'default' => '',
-				),
-				'description' => array(
-					'type'    => 'string',
-					'default' => '',
-				),
-				'image'       => array(
-					'type'    => 'string',
-					'default' => '',
-				),
-				'showImage'   => array(
-					'type'    => 'boolean',
-					'default' => true,
-				),
-			),
-			'render_callback' => 'node_render_blogcard_block',
-		)
-	);
-}
-
-/**
- * エディタ用スクリプトを読み込む。
- */
-function node_enqueue_blogcard_editor_assets(): void {
-	$relative = '/assets/js/blogcard-editor.js';
-	$path     = get_template_directory() . $relative;
-
-	if ( ! file_exists( $path ) ) {
-		return;
-	}
-
-	wp_enqueue_script(
-		'node-blogcard-editor',
-		get_template_directory_uri() . $relative,
-		array( 'wp-blocks', 'wp-block-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-api-fetch', 'wp-i18n', 'wp-hooks' ),
-		(string) filemtime( $path ),
-		true
-	);
-}
-
-/**
- * エディタからカードのプレビュー HTML を取得する REST ルートを登録する。
- */
-function node_register_blogcard_preview_route(): void {
-	register_rest_route(
-		'node/v1',
-		'/blogcard-preview',
-		array(
-			'methods'             => 'GET',
-			'permission_callback' => static function (): bool {
-				return current_user_can( 'edit_posts' );
-			},
-			'callback'            => 'node_blogcard_preview_response',
-			'args'                => array(
-				'url'         => array(
-					'required' => true,
-					'type'     => 'string',
-				),
-				'title'       => array( 'type' => 'string' ),
-				'description' => array( 'type' => 'string' ),
-				'image'       => array( 'type' => 'string' ),
-				'show_image'  => array(
-					'type'    => 'boolean',
-					'default' => true,
-				),
-			),
-		)
-	);
-}
-
-/**
- * カードプレビューのレスポンス。
- *
- * フロントと同じ node_render_blogcard() を通すため、エディタで見えるものが
- * そのまま公開後の表示になる（取得結果のキャッシュも共有する）。
- *
- * @param WP_REST_Request $request REST リクエスト。
- * @return array<string, mixed>|WP_Error
- */
-function node_blogcard_preview_response( WP_REST_Request $request ) {
-	$url = esc_url_raw( (string) $request->get_param( 'url' ) );
-	if ( '' === $url ) {
-		return new WP_Error( 'node_blogcard_bad_url', 'URL が空です', array( 'status' => 400 ) );
-	}
-
-	$html = node_render_blogcard(
-		$url,
-		false,
-		array(
-			'title'       => (string) $request->get_param( 'title' ),
-			'description' => (string) $request->get_param( 'description' ),
-			'image'       => (string) $request->get_param( 'image' ),
-			'show_image'  => (bool) $request->get_param( 'show_image' ),
-		)
-	);
-
-	if ( '' === $html ) {
-		return new WP_Error( 'node_blogcard_no_card', 'カードを生成できませんでした', array( 'status' => 404 ) );
-	}
-
-	$store = node_store_provider( $url );
-
-	return array(
-		'html'      => $html,
-		'store'     => (string) ( $store['slug'] ?? '' ),
-		// URL から組み立てたカード（m3-blogcard--fallback）も「取得できていない」印として返す。
-		// エディタ側はこれを見て、著者に題名の手入力を促す。
-		'fallback'  => str_contains( $html, 'm3-blogcard--fallback' ) || str_contains( $html, 'm3-blogcard__fallback' ),
-	);
+	// false も短絡値。非公開・解決不能 URL を discovery HTTP に渡さない。
+	return '' === $card ? false : node_blogcard_defer( $card );
 }
 
 add_shortcode( 'blogcard', 'node_blogcard_shortcode' );
-add_action( 'init', 'node_register_blogcard_block' );
-add_action( 'enqueue_block_editor_assets', 'node_enqueue_blogcard_editor_assets' );
-add_action( 'rest_api_init', 'node_register_blogcard_preview_route' );
 add_action( 'init', 'node_register_map_oembed_provider' );
 add_action( 'rest_api_init', 'node_register_maps_oembed_route' );
 add_filter( 'pre_oembed_result', 'node_pre_oembed_internal_result', 10, 3 );

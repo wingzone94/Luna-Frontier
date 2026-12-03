@@ -160,62 +160,9 @@ function luminous_filter_card_meta_fields( array $fields, int $post_id ): array 
 function luminous_enqueue_plugin_scripts(): void {
 	do_action( 'luminous_enqueue_scripts' );
 }
-/**
- * 無限スクロール（Node Flow のハイブリッド・スクローラー）を止める。
- *
- * トップ・アーカイブ・検索で `.m3-archive-pill-wrapper` のページ送りを隠し、
- * スクロール末尾で次ページを追記していたため、モバイルでは一覧が終わらず
- * 目的の記事へ辿り着けなかった（Node 1.3.1 ユーザー指示で廃止）。
- *
- * 同梱版 node-flow は 1.3.0 でスクローラー自体を削除したが、単体プラグインとして
- * 旧版が有効なままの環境ではそちらが読み込まれるため、テーマ側でも確実に落とす。
- */
-function node_disable_infinite_scroll(): void {
-	wp_dequeue_script( 'node-flow-scroller' );
-	wp_deregister_script( 'node-flow-scroller' );
-}
-add_action( 'wp_enqueue_scripts', 'node_disable_infinite_scroll', 100 );
-
 /* ==========================================================================
    6. Media & Lightbox Support
    ========================================================================== */
-
-/**
- * 投稿1880に誤って本文へ混入したスペック表CSSを除去する。
- *
- * 投稿本文ではCSSが <style> 要素ではなくテキストとして保存されているため、
- * 表示前にそのブロックだけを取り除き、スタイルはテーマ側から適用する。
- * 対象は当該投稿に限定し、他の記事本文は変更しない。
- *
- * @param string $content 投稿本文。
- * @return string 修正後の投稿本文。
- */
-function node_repair_post_1880_table_content( $content ) {
-    if ( ! is_singular( 'post' ) || 1880 !== get_queried_object_id() ) {
-        return $content;
-    }
-
-    $css_start   = strpos( $content, '.table-card {' );
-    $table_marker = '<div class="table-card">';
-    $table_start = false === $css_start ? false : strpos( $content, $table_marker, $css_start );
-
-    if ( false === $css_start || false === $table_start || $table_start <= $css_start ) {
-        return $content;
-    }
-
-    $leaked_css = substr( $content, $css_start, $table_start - $css_start );
-
-    if (
-        ! str_contains( $leaked_css, '.table-card h2 {' ) ||
-        ! str_contains( $leaked_css, '.table-card table {' ) ||
-        ! str_contains( $leaked_css, '@media (max-width: 600px)' )
-    ) {
-        return $content;
-    }
-
-    return substr( $content, 0, $css_start ) . substr( $content, $table_start );
-}
-add_filter( 'the_content', 'node_repair_post_1880_table_content', 9 );
 
 /**
  * 記事内の画像に自動的にメディアファイルへのリンクを付与する。
@@ -225,6 +172,34 @@ add_filter( 'the_content', 'node_repair_post_1880_table_content', 9 );
  * @return string リンク付与後の本文。
  */
 add_filter( 'the_content', 'luminous_auto_image_lightbox_link', 20 );
+
+function luminous_should_auto_lightbox_image( string $image_url ): bool {
+    $image_url = trim( $image_url );
+    if ( '' === $image_url ) {
+        return false;
+    }
+
+    $site_host  = wp_parse_url( home_url(), PHP_URL_HOST );
+    $image_host = wp_parse_url( $image_url, PHP_URL_HOST );
+
+    if ( is_string( $image_host ) && is_string( $site_host ) && strtolower( $image_host ) !== strtolower( $site_host ) ) {
+        return false;
+    }
+
+    if ( '' === (string) $image_host && ! str_starts_with( $image_url, '/' ) ) {
+        return false;
+    }
+
+    $uploads = wp_upload_dir( null, false );
+    $baseurl = isset( $uploads['baseurl'] ) ? (string) $uploads['baseurl'] : '';
+    $basepath = wp_parse_url( $baseurl, PHP_URL_PATH );
+    $image_path = wp_parse_url( $image_url, PHP_URL_PATH );
+
+    return is_string( $basepath )
+        && '' !== $basepath
+        && is_string( $image_path )
+        && str_starts_with( $image_path, trailingslashit( $basepath ) );
+}
 
 function luminous_auto_image_lightbox_link( $content ) {
     if ( ! is_singular() ) return $content;
@@ -243,6 +218,10 @@ function luminous_auto_image_lightbox_link( $content ) {
     // まだリンクされていない画像をラップ
     $img_pattern = '/<img[^>]+src=["\']([^"\']+)["\'][^>]*>/i';
     $content = preg_replace_callback($img_pattern, function($matches) {
+        if ( ! luminous_should_auto_lightbox_image( html_entity_decode( $matches[1], ENT_QUOTES, get_bloginfo( 'charset' ) ) ) ) {
+            return $matches[0];
+        }
+
         return '<a href="' . esc_url($matches[1]) . '" class="m3-lightbox-link">' . $matches[0] . '</a>';
     }, $content);
 

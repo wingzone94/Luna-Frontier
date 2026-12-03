@@ -40,6 +40,15 @@ body.front-page:not(.paged) .m3-surface--latest .m3-post-grid__container--featur
     }
 }
 
+.m3-latest-see-all {
+    margin-left: auto;
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+}
+
 .m3-surface--articles.is-empty {
     display: none !important;
 }
@@ -65,9 +74,7 @@ body.admin-bar .m3-header {
 /* ===== Fixed Header Content Offset ===== */
 .m3-home-layout,
 .m3-archive-layout,
-.m3-date-archive,
-.m3-all-articles-layout,
-.m3-spotlight-archive-layout {
+.m3-date-archive {
     padding-top: calc(64px + var(--safe-area-top) + var(--wp-admin-bar-offset, 0px) + 12px);
 }
 
@@ -78,9 +85,7 @@ body.search.m3-search-suggestions-is-active .site-main.m3-archive-layout.m3-sear
 @media screen and (max-width: 600px) {
     .m3-home-layout,
     .m3-archive-layout,
-    .m3-date-archive,
-    .m3-all-articles-layout,
-    .m3-spotlight-archive-layout {
+    .m3-date-archive {
         padding-top: calc(64px + var(--safe-area-top) + var(--wp-admin-bar-offset, 0px) + 12px);
     }
 }
@@ -192,7 +197,7 @@ body.is-single-header-sticky .m3-page-container {
 
 /* ===== Mobile Header Sticky Guard ===== */
 @media (max-width: 1000px) {
-    body.is-mobile-header-sticky .m3-header {
+    :where(html:not(.lf-tablet-pc)) body.is-mobile-header-sticky .m3-header {
         position: fixed !important;
         top: var(--wp-admin-bar-offset, 0px) !important;
         left: 0 !important;
@@ -206,7 +211,7 @@ body.is-single-header-sticky .m3-page-container {
         will-change: auto !important;
     }
 
-    body.is-mobile-header-sticky .m3-page-container {
+    :where(html:not(.lf-tablet-pc)) body.is-mobile-header-sticky .m3-page-container {
         backface-visibility: visible !important;
         -webkit-backface-visibility: visible !important;
         transform: none !important;
@@ -232,6 +237,7 @@ html.is-native-app body.search.m3-search-suggestions-is-active .site-main.m3-arc
 
 html.is-native-app .m3-header,
 html.is-native-app .m3-footer,
+html.is-native-app .lf-footer,
 html.is-native-app .m3-action-stack,
 html.is-native-app .m3-breadcrumbs,
 html.is-native-app #m3-reading-progress,
@@ -239,6 +245,7 @@ html.is-native-app #m3-advanced-search-modal,
 html.is-native-app #ns-adblock-modal,
 html.is-native-app #m3-sticky-toc,
 html.is-native-app .m3-view-suggest,
-html.is-native-app .m3-share-section {
+html.is-native-app .m3-share-section,
+html.is-native-app .lf-topic-nav {
     display: none;
 }

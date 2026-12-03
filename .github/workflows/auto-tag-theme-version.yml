@@ -20,10 +20,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Read version from style.css
+      - name: Read theme name and version from style.css
         id: version
         shell: bash
         run: |
+          theme_name="$(sed -n 's/^Theme Name:[[:space:]]*//p' style.css | head -n 1 | tr -d '\r' | xargs)"
+          echo "theme_name=$theme_name" >> "$GITHUB_OUTPUT"
           version="$(sed -n 's/^Version:[[:space:]]*//p' style.css | head -n 1 | tr -d '\r' | xargs)"
           if [ -z "$version" ]; then
             echo "Version not found in style.css"
@@ -49,7 +51,7 @@ jobs:
           fi
 
       - name: Create and push tag when missing
-        if: steps.gate.outputs.allow == 'true'
+        if: steps.gate.outputs.allow == 'true' && steps.version.outputs.theme_name == 'Node'
         shell: bash
         run: |
           tag="${{ steps.version.outputs.tag }}"

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Luna Flow
  * Plugin URI: https://github.com/wingzone94/Node
- * Description: フロントエンドUXと動的ルーティングを担当するプラグイン。
+ * Description: フロントエンドUXと動的ルーティングを担当するプラグイン。ハイブリッド・スクローラー機能などを提供します。
  * Version: 1.4.0
  * Author: Luminous Core Teams
  * Text Domain: node-flow

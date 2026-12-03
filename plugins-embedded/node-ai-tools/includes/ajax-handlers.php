@@ -53,7 +53,7 @@ if ( ! function_exists( 'node_ai_store_summary_result' ) ) {
         update_post_meta( $post_id, '_node_ai_summary_generated_at', current_time( 'mysql' ) );
 
         if ( function_exists( 'node_ai_core' ) ) {
-            $provider = node_ai_core()->get_provider( $user_id );
+            $provider = node_ai_core()->get_provider( $user_id, 'gemini' );
             if ( ! is_wp_error( $provider ) ) {
                 update_post_meta( $post_id, '_node_ai_summary_provider', sanitize_text_field( $provider->get_label() ) );
                 update_post_meta( $post_id, '_node_ai_summary_model', sanitize_text_field( $provider->get_model() ) );
@@ -78,6 +78,76 @@ if ( ! function_exists( 'node_ai_store_summary_result' ) ) {
             'tone_color' => (string) ( $data['tone_color'] ?? '' ),
             'keywords'   => (array) ( $data['vibe_keywords'] ?? array() ),
         );
+    }
+}
+
+if ( ! function_exists( 'node_ai_summary_lock_option_name' ) ) {
+    /**
+     * 投稿単位の要約生成ロック名。
+     */
+    function node_ai_summary_lock_option_name( int $post_id ): string {
+        return 'node_ai_summary_lock_' . max( 0, $post_id );
+    }
+}
+
+if ( ! function_exists( 'node_ai_acquire_summary_lock' ) ) {
+    /**
+     * 投稿単位の要約生成排他ロックを原子的に取得する（同時実行・二重生成防止）。
+     */
+    function node_ai_acquire_summary_lock( int $post_id, int $ttl = 90 ): bool {
+        if ( $post_id <= 0 ) {
+            return false;
+        }
+
+        global $wpdb;
+        $lock_name = node_ai_summary_lock_option_name( $post_id );
+        $now_unix  = time();
+        $expires   = $now_unix + max( 1, $ttl );
+
+        $inserted = $wpdb->query(
+            $wpdb->prepare(
+                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')",
+                $lock_name,
+                (string) $expires
+            )
+        );
+        if ( false === $inserted ) {
+            return false;
+        }
+
+        if ( 1 !== $inserted ) {
+            $acquired = $wpdb->query(
+                $wpdb->prepare(
+                    "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST(option_value AS UNSIGNED) <= %d",
+                    (string) $expires,
+                    $lock_name,
+                    $now_unix
+                )
+            );
+            if ( 1 !== $acquired ) {
+                return false;
+            }
+        }
+
+        wp_cache_delete( $lock_name, 'options' );
+        wp_cache_delete( 'notoptions', 'options' );
+        return true;
+    }
+}
+
+if ( ! function_exists( 'node_ai_release_summary_lock' ) ) {
+    /**
+     * 投稿単位の要約生成排他ロックを解放する。
+     */
+    function node_ai_release_summary_lock( int $post_id ): void {
+        if ( $post_id <= 0 ) {
+            return;
+        }
+
+        $lock_name = node_ai_summary_lock_option_name( $post_id );
+        delete_option( $lock_name );
+        wp_cache_delete( $lock_name, 'options' );
+        wp_cache_delete( 'notoptions', 'options' );
     }
 }
 
@@ -134,30 +204,42 @@ if ( ! function_exists( 'node_ai_ajax_generate_summary' ) ) {
 
         $core = node_ai_core();
         if ( ! $core->is_enabled() ) {
-            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Node AI から有効化してください。' ) );
+            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Luna AI から有効化してください。' ) );
             return;
         }
 
-        $result = $core->summarize(
-            $content,
-            array(
-                'custom_prompt' => $custom_prompt,
-                'max_lines' => $max_lines,
-                'max_chars' => $max_chars
-            ),
-            get_current_user_id(),
-            $post_id
-        );
-
-        if ( is_wp_error( $result ) ) {
-            node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $result->get_error_message() );
-            wp_send_json_error( [ 'message' => $result->get_error_message() ] );
+        if ( ! node_ai_acquire_summary_lock( $post_id ) ) {
+            wp_send_json_error( array( 'message' => '現在この投稿の要約を生成中です。完了までお待ちください。' ) );
             return;
         }
 
-        $payload = node_ai_store_summary_result( $post_id, $result, get_current_user_id() );
+        $payload = null;
+        try {
+            $result = $core->summarize(
+                $content,
+                array(
+                    'custom_prompt' => $custom_prompt,
+                    'max_lines'     => $max_lines,
+                    'max_chars'     => $max_chars,
+                ),
+                get_current_user_id(),
+                $post_id
+            );
+
+            if ( is_wp_error( $result ) ) {
+                node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $result->get_error_message() );
+                $payload = $result;
+            } else {
+                $payload = node_ai_store_summary_result( $post_id, $result, get_current_user_id() );
+                if ( is_wp_error( $payload ) ) {
+                    node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $payload->get_error_message() );
+                }
+            }
+        } finally {
+            node_ai_release_summary_lock( $post_id );
+        }
+
         if ( is_wp_error( $payload ) ) {
-            node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $payload->get_error_message() );
             wp_send_json_error( array( 'message' => $payload->get_error_message() ) );
             return;
         }
@@ -227,14 +309,6 @@ if ( ! function_exists( 'node_ai_ajax_fact_check' ) ) {
             wp_send_json_error( array( 'message' => '記事本文が空です。' ) );
         }
 
-        // もし使用モデルが指定されていれば、ユーザーのデフォルト設定として保存する
-        if ( isset( $_POST['gemini_model'] ) && ! empty( $_POST['gemini_model'] ) ) {
-            $gemini_model = sanitize_text_field( $_POST['gemini_model'] );
-            if ( function_exists('node_is_valid_gemini_model_id') && node_is_valid_gemini_model_id( $gemini_model ) ) {
-                update_user_meta( get_current_user_id(), 'node_gemini_model', $gemini_model );
-            }
-        }
-
         if ( ! function_exists( 'node_ai_core' ) ) {
             wp_send_json_error( array( 'message' => 'AI Core が読み込まれていません。' ) );
             return;
@@ -242,13 +316,19 @@ if ( ! function_exists( 'node_ai_ajax_fact_check' ) ) {
 
         $core = node_ai_core();
         if ( ! $core->is_enabled() ) {
-            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Node AI から有効化してください。' ) );
+            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Luna AI から有効化してください。' ) );
             return;
         }
 
-        $result = $core->fact_check( $content, $post->post_title, get_current_user_id(), $post_id );
+        if ( isset( $_POST['fact_check_provider'] ) && ! is_string( $_POST['fact_check_provider'] ) ) {
+            wp_send_json_error( array( 'message' => 'ファクトチェックの接続先が不正です。' ) );
+        }
+        $provider = isset( $_POST['fact_check_provider'] ) && is_string( $_POST['fact_check_provider'] ) ? sanitize_key( wp_unslash( $_POST['fact_check_provider'] ) ) : '';
+        $result = $core->fact_check( $content, $post->post_title, get_current_user_id(), $post_id, $provider );
 
         if ( is_wp_error( $result ) ) {
+            // 応答が届かなかった場合でも後から原因を追えるよう、失敗理由を記事に残す
+            update_post_meta( $post_id, '_node_ai_fact_check_error', sanitize_text_field( $result->get_error_message() ) );
             node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'fact_check', $result->get_error_message() );
             wp_send_json_error( array( 'message' => $result->get_error_message() ) );
         }
@@ -256,6 +336,7 @@ if ( ! function_exists( 'node_ai_ajax_fact_check' ) ) {
         // 整形・保存は自動実行（cron）と共通の処理を使う（includes/auto-check.php）
         $payload = node_ai_store_fact_check_result( $post_id, $result );
         if ( is_wp_error( $payload ) ) {
+            update_post_meta( $post_id, '_node_ai_fact_check_error', sanitize_text_field( $payload->get_error_message() ) );
             node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'fact_check', $payload->get_error_message() );
             wp_send_json_error( array( 'message' => $payload->get_error_message() ) );
         }
@@ -324,7 +405,7 @@ if ( ! function_exists( 'node_ai_ajax_proofread' ) ) {
 
         $core = node_ai_core();
         if ( ! $core->is_enabled() ) {
-            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Node AI から有効化してください。' ) );
+            wp_send_json_error( array( 'message' => 'AI機能が無効です。設定 → Luna AI から有効化してください。' ) );
         }
 
         $result = $core->proofread( $content, get_current_user_id(), $post_id );

@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/image-repair.php';
 
 add_action( 'admin_menu', static function (): void {
-	add_submenu_page( 'luminous-settings', '画像の検査・修復', '画像の検査・修復', 'manage_options', 'node-image-repair', 'node_image_repair_page' );
+	add_submenu_page( 'luminous-settings', '画像の検査・修復', '画像の検査・修復', 'manage_options', 'luna-image-repair', 'node_image_repair_page' );
 } );
 
 function node_image_repair_page(): void {
@@ -14,7 +14,7 @@ function node_image_repair_page(): void {
 	wp_localize_script( 'node-image-repair', 'nodeImageRepair', array( 'action' => Node_Image_Repair::ACTION, 'nonce' => wp_create_nonce( Node_Image_Repair::ACTION ), 'url' => admin_url( 'admin-ajax.php' ) ) );
 	?>
 	<div class="wrap" id="node-image-repair">
-		<h1>画像の検査・修復</h1>
+		<h1>Luna Frontier — 画像の検査・修復</h1>
 		<p>最初に読み取り専用の検査を実行してください。本文・公開状態・添付メタデータは変更せず、同一画像と確認できた欠損ファイルだけを追加します。検査記録と変更前の状態はデータベースに保存します。</p>
 		<p>外部URLは取得せず判定不能とします。ローカルで正常でもCDN・配信設定の問題は別途確認が必要です。</p>
 		<p><label>過去の検査ID <input type="text" id="node-image-run" maxlength="32"></label> <button class="button" data-task="load">記録を開く</button></p>
@@ -115,11 +115,14 @@ function node_image_repair_ajax(): void {
 			if ( $index < $job['count'] ) {
 				$key = Node_Image_Repair::PREFIX . $job['id'] . '_' . $index;
 				$row = get_option( $key );
+				if ( ! is_array( $row ) ) {
+					throw new RuntimeException( '修復対象データが見つかりません。再検査を実行してください。' );
+				}
 				try {
 					if ( 'restore' === $task ) {
 						$result = Node_Image_Repair::restore( $key . '_journal' );
 						$row['result'] = $result['message'] ?? $result['state'];
-					} elseif ( '修復可能' === $row['status'] && ! in_array( $row['result'], array( 'done', 'already_ok' ), true ) ) {
+					} elseif ( '修復可能' === ( $row['status'] ?? '' ) && ! in_array( $row['result'] ?? '', array( 'done', 'already_ok' ), true ) ) {
 						$result = Node_Image_Repair::repair( $row, $key . '_journal' );
 						$row['result'] = $result['state'];
 					}
@@ -133,6 +136,9 @@ function node_image_repair_ajax(): void {
 		$rows = array();
 		for ( $i = $offset; $i < min( $offset + 50, $job['count'] ); ++$i ) {
 			$row = get_option( Node_Image_Repair::PREFIX . $job['id'] . '_' . $i );
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
 			unset( $row['snapshot'] ); $row['index'] = $i; $rows[] = $row;
 		}
 		$response = array( 'job' => $job, 'rows' => $rows );

@@ -44,13 +44,10 @@ export function initSearchBar() {
         closeSuggestions();
         searchBar.classList.remove('is-active');
         header?.classList.remove('search-is-active');
-        searchInput.blur();
+        searchToggle.focus({ preventScroll: true });
     };
 
-    // --- 検索キーワードのサジェスト（Node Library / カテゴリ） ---
-    // 正式名称をうろ覚えでも目的の記事へ辿り着けるように、入力中の語で
-    // Node Library の項目名とカテゴリ名を引き、そのままキーワードとして流し込む。
-    // 詳細検索モーダルのタグ補完（#m3-tag-input）とは別の入力欄・別のエンドポイント。
+    // --- Search keyword suggestions (Luna Library / categories) ---
     const suggestionsBox = document.getElementById('m3-search-suggestions');
     const SUGGEST_MIN_LENGTH = 2;
     const SUGGEST_DEBOUNCE_MS = 250;
@@ -132,9 +129,19 @@ export function initSearchBar() {
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
 
-            icon.className = 'material-symbols-outlined';
             icon.setAttribute('aria-hidden', 'true');
-            icon.textContent = item.icon || 'search';
+            const suggestionSources = String(item.source || '').split('+').filter(Boolean);
+            const isCategorySuggestion = document.body.classList.contains('lf-theme')
+                && suggestionSources.includes('category');
+            if (isCategorySuggestion) {
+                icon.className = 'm3-search-suggestion__mark';
+                icon.removeAttribute('data-icon');
+                icon.textContent = '📁';
+            } else {
+                icon.className = 'material-symbols-outlined';
+                icon.dataset.icon = item.icon || 'search';
+                icon.textContent = '';
+            }
 
             label.className = 'm3-search-suggestion__label';
             label.textContent = item.keyword;
@@ -143,7 +150,6 @@ export function initSearchBar() {
             source.textContent = item.sourceLabel || '';
 
             option.append(icon, label, source);
-            // mousedown を使うのは、input の blur で候補が閉じる前に確定させるため。
             option.addEventListener('mousedown', (event) => event.preventDefault());
             option.addEventListener('click', (event) => {
                 event.stopPropagation();
@@ -188,9 +194,7 @@ export function initSearchBar() {
         suggestTimer = setTimeout(requestSuggestions, SUGGEST_DEBOUNCE_MS);
     });
     searchInput.addEventListener('blur', () => setTimeout(closeSuggestions, 150));
-    // クリアは header.php のインラインスクリプトが正本で、値を JS で空にするだけなので
-    // input イベントが飛ばない。候補が消えずに残るため、閉じるところだけ拾う（動作は重複しない）。
-    document.getElementById('m3-search-clear')?.addEventListener('click', () => closeSuggestions());
+    document.getElementById('m3-search-clear')?.addEventListener('click', closeSuggestions);
     window.addEventListener('resize', () => {
         if (suggestionsBox?.classList.contains('is-active')) updateSuggestionLayoutSpace(true);
     }, { passive: true });
@@ -212,6 +216,11 @@ export function initSearchBar() {
     document.getElementById('m3-search-mobile-close')?.addEventListener('click', closeSearch);
 
     searchInput.addEventListener('keydown', (e) => {
+        // Safari can report the IME confirmation key as 229 after compositionend.
+        if (e.isComposing || e.keyCode === 229) {
+            if (e.key === 'Enter') e.preventDefault();
+            return;
+        }
         const options = suggestionOptions();
 
         if (e.key === 'ArrowDown' && options.length) {
@@ -226,7 +235,6 @@ export function initSearchBar() {
         }
         if (e.key === 'Escape') {
             e.preventDefault();
-            // 候補が開いているときは候補だけ畳む。検索バーごと閉じると入力もやり直しになる。
             if (options.length) {
                 closeSuggestions();
                 return;
@@ -270,9 +278,12 @@ export function initSearchBar() {
         modal.showModal();
         setModalExpanded(true);
         document.body.style.overflow = 'hidden';
+        // Set initial focus synchronously on open so a delayed rAF cannot steal focus from immediate input.
+        if (modalClose && document.activeElement !== modalClose) {
+            modalClose.focus({ preventScroll: true });
+        }
         requestAnimationFrame(() => {
-            modal.classList.add('is-active');
-            modalClose?.focus({ preventScroll: true });
+            if (modal.open) modal.classList.add('is-active');
         });
 
         // --- Restore saved search settings ---
@@ -413,8 +424,17 @@ export function initSearchBar() {
         const movePercent = (100 / allPages.length) * (pageNum - 1);
         pagesContainer.style.transform = `translateX(-${movePercent}%)`;
 
-        allPages.forEach(p => p.classList.toggle('is-active', p.dataset.page == pageNum));
-        allTabs.forEach(t => t.classList.toggle('is-active', t.dataset.page == pageNum));
+        allPages.forEach(p => {
+            const isActive = p.dataset.page == pageNum;
+            p.classList.toggle('is-active', isActive);
+            p.inert = !isActive;
+        });
+        allTabs.forEach(t => {
+            const isActive = t.dataset.page == pageNum;
+            t.classList.toggle('is-active', isActive);
+            t.setAttribute('aria-selected', String(isActive));
+            t.tabIndex = isActive ? 0 : -1;
+        });
 
         // Update tab indicator
         const tabsContainer = document.getElementById('m3-search-tabs');
@@ -428,8 +448,21 @@ export function initSearchBar() {
         }
     };
 
-    modal.querySelectorAll('.m3-modal__tab').forEach(el => {
-        el.addEventListener('click', () => switchPage(parseInt(el.dataset.page)));
+    const modalTabs = Array.from(modal.querySelectorAll('.m3-modal__tab'));
+    modalTabs.forEach((el, index) => {
+        el.addEventListener('click', () => switchPage(parseInt(el.dataset.page, 10)));
+        el.addEventListener('keydown', (event) => {
+            let nextIndex = -1;
+            if (event.key === 'ArrowRight') nextIndex = (index + 1) % modalTabs.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + modalTabs.length) % modalTabs.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = modalTabs.length - 1;
+            if (nextIndex < 0) return;
+            event.preventDefault();
+            const nextTab = modalTabs[nextIndex];
+            switchPage(parseInt(nextTab.dataset.page, 10));
+            nextTab.focus();
+        });
     });
 
     // タブ幅はモーダルを開くときの再レイアウトや画面回転で変わる。開いた直後に一度
@@ -456,6 +489,9 @@ export function initSearchBar() {
     let activeTagSuggestion = -1;
 
     const closeTagSuggestions = () => {
+        clearTimeout(tagSuggestionTimer);
+        tagRequestController?.abort();
+        tagRequestController = undefined;
         tagSuggestions?.replaceChildren();
         tagSuggestions?.classList.remove('is-active');
         tagInput?.setAttribute('aria-expanded', 'false');
@@ -490,6 +526,7 @@ export function initSearchBar() {
         if (!tagSuggestions || !tagInput) return;
         tagSuggestions.replaceChildren();
         activeTagSuggestion = -1;
+        tagInput.removeAttribute('aria-activedescendant');
 
         terms.forEach((term, index) => {
             const option = document.createElement('button');
@@ -503,7 +540,7 @@ export function initSearchBar() {
             option.setAttribute('aria-selected', 'false');
             icon.className = 'material-symbols-outlined';
             icon.setAttribute('aria-hidden', 'true');
-            icon.textContent = 'sell';
+            icon.dataset.icon = 'sell';
             label.textContent = term.name;
             option.append(icon, label);
             option.addEventListener('click', (event) => {
@@ -548,6 +585,10 @@ export function initSearchBar() {
         tagSuggestionTimer = setTimeout(requestTagSuggestions, 250);
     });
     tagInput?.addEventListener('keydown', (event) => {
+        if (event.isComposing || event.keyCode === 229) {
+            if (event.key === 'Enter') event.preventDefault();
+            return;
+        }
         const optionCount = tagSuggestions?.querySelectorAll('[role="option"]').length || 0;
         if (event.key === 'ArrowDown' && optionCount) {
             event.preventDefault();
@@ -559,7 +600,9 @@ export function initSearchBar() {
             event.preventDefault();
             const activeOption = tagSuggestions.querySelectorAll('[role="option"]')[activeTagSuggestion];
             activeOption?.click();
-        } else if (event.key === 'Escape') {
+        } else if (event.key === 'Escape' && tagInput.getAttribute('aria-expanded') === 'true') {
+            event.preventDefault();
+            event.stopPropagation();
             closeTagSuggestions();
         }
     });
@@ -796,7 +839,8 @@ export function initSearchBar() {
         searchResultsAll?.toggleAttribute('hidden', total === 0);
         searchResultsRegion.hidden = false;
         searchResultsRegion.removeAttribute('aria-busy');
-        searchResultsRegion.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        searchResultsRegion.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' });
     }
 
     function requestSearchResults(params, destinationUrl) {

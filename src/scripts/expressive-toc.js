@@ -74,7 +74,7 @@ export function initExpressiveFloatingTOC() {
             tocTrigger.className = 'm3-fab m3-fab--extended m3-fab--mobile-hidden toc-ready';
             tocTrigger.setAttribute('aria-label', '目次を表示');
             tocTrigger.innerHTML = [
-                '<span class="material-symbols-outlined" aria-hidden="true">list</span>',
+                '<span class="material-symbols-outlined" data-icon="list" aria-hidden="true"></span>',
                 '<span class="m3-fab-text">目次</span>'
             ].join('');
             actionStack.appendChild(tocTrigger);
@@ -84,13 +84,17 @@ export function initExpressiveFloatingTOC() {
             tocPanel = document.createElement('div');
             tocPanel.id = 'm3-sticky-toc';
             tocPanel.className = 'm3-sticky-toc';
+            tocPanel.setAttribute('role', 'dialog');
+            tocPanel.setAttribute('aria-modal', 'true');
+            tocPanel.setAttribute('aria-label', '目次');
             tocPanel.setAttribute('aria-hidden', 'true');
+            tocPanel.inert = true;
             tocPanel.innerHTML = [
                 '<div class="m3-sticky-toc__header">',
-                '<span class="material-symbols-outlined m3-toc-icon" aria-hidden="true">toc</span>',
+                '<span class="material-symbols-outlined m3-toc-icon" data-icon="toc" aria-hidden="true"></span>',
                 '<span class="m3-sticky-toc__title">目次</span>',
                 '<button type="button" id="m3-toc-close" class="m3-toc-close-btn" aria-label="目次を閉じる">',
-                '<span class="material-symbols-outlined" aria-hidden="true">close</span>',
+                '<span class="material-symbols-outlined" data-icon="close" aria-hidden="true"></span>',
                 '</button>',
                 '</div>',
                 '<nav id="m3-toc-container" class="m3-toc-body" aria-label="ページ内目次"></nav>'
@@ -101,6 +105,15 @@ export function initExpressiveFloatingTOC() {
 
         if (tocPanel.parentElement !== document.body) {
             document.body.appendChild(tocPanel);
+        }
+
+        if (!tocPanel.hasAttribute('role')) {
+            tocPanel.setAttribute('role', 'dialog');
+            tocPanel.setAttribute('aria-modal', 'true');
+            tocPanel.setAttribute('aria-label', '目次');
+        }
+        if (!tocPanel.classList.contains('is-active')) {
+            tocPanel.inert = true;
         }
 
         if (!tocContainer && tocPanel) {
@@ -132,15 +145,27 @@ export function initExpressiveFloatingTOC() {
         });
 
         tocContainer.querySelectorAll('.m3-toc-link').forEach((link) => {
-            link.classList.toggle('is-active', link.dataset.tocTarget === currentId);
+            const isActive = link.dataset.tocTarget === currentId
+                && link.getAttribute('href')?.startsWith('#');
+            link.classList.toggle('is-active', isActive);
+            if (isActive) {
+                link.setAttribute('aria-current', 'location');
+            } else {
+                link.removeAttribute('aria-current');
+            }
         });
     };
 
-    const setPanelOpen = (open) => {
+    const setPanelOpen = (open, { restoreFocus = true } = {}) => {
         ensureShell();
 
         const { tocPanel, tocTrigger } = getRefs();
         if (!tocPanel) return;
+        const wasOpen = tocPanel.classList.contains('is-active');
+
+        if (!open && wasOpen && restoreFocus && tocPanel.contains(document.activeElement)) {
+            tocTrigger?.focus({ preventScroll: true });
+        }
 
         let scrim = document.querySelector('.m3-toc-scrim');
         if (!scrim) {
@@ -151,6 +176,7 @@ export function initExpressiveFloatingTOC() {
 
         tocPanel.classList.toggle('is-active', open);
         tocPanel.setAttribute('aria-hidden', String(!open));
+        tocPanel.inert = !open;
         tocPanel.style.display = 'flex';
         tocPanel.style.opacity = open ? '1' : '0';
         tocPanel.style.visibility = open ? 'visible' : 'hidden';
@@ -160,9 +186,18 @@ export function initExpressiveFloatingTOC() {
         document.body.classList.toggle('is-active-toc', open);
         scrim.classList.toggle('is-active', open);
         tocTrigger?.setAttribute('aria-expanded', String(open));
+        const pageContainer = document.querySelector('.m3-page-container');
+        if (pageContainer && !pageContainer.contains(tocPanel)) {
+            pageContainer.inert = open;
+        }
 
         if (open) {
             updateActiveLink();
+            if (!wasOpen) {
+                const focusTarget = tocPanel.querySelector('#m3-toc-close')
+                    || tocPanel.querySelector('.m3-toc-link');
+                focusTarget?.focus({ preventScroll: true });
+            }
         }
     };
 
@@ -220,7 +255,7 @@ export function initExpressiveFloatingTOC() {
             if (tocTrigger) tocTrigger.style.display = 'none';
             actionStack?.classList.remove('is-has-toc');
             actionStack?.classList.add('is-visible');
-            backToTopTrigger?.setAttribute('aria-label', 'ページ上部へ戻る');
+            backToTopTrigger?.setAttribute('aria-label', '最上部へ戻る');
 
             if (!tocReadyDispatched) {
                 document.dispatchEvent(new CustomEvent('m3:toc:ready'));
@@ -242,8 +277,9 @@ export function initExpressiveFloatingTOC() {
         tocTrigger?.classList.add('toc-ready');
         tocTrigger?.setAttribute('aria-label', '目次を表示');
         tocTrigger?.setAttribute('aria-controls', 'm3-sticky-toc');
-        tocTrigger?.setAttribute('aria-haspopup', 'menu');
-        backToTopTrigger?.setAttribute('aria-label', 'ページ上部へ戻る');
+        tocTrigger?.setAttribute('aria-expanded', String(tocPanel?.classList.contains('is-active') || false));
+        tocTrigger?.removeAttribute('aria-haspopup');
+        backToTopTrigger?.setAttribute('aria-label', '最上部へ戻る');
         actionStack?.classList.add('is-has-toc', 'is-visible');
         bindTriggerFallback(tocTrigger);
 
@@ -389,9 +425,18 @@ export function initExpressiveFloatingTOC() {
                 const heading = document.getElementById(targetId);
                 if (!heading) return;
                 event.preventDefault();
-                window.scrollTo({ top: getScrollTarget(heading), behavior: 'smooth' });
+                if (!heading.hasAttribute('tabindex')) {
+                    heading.setAttribute('tabindex', '-1');
+                    heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true });
+                }
+                heading.focus({ preventScroll: true });
+                const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                window.scrollTo({
+                    top: getScrollTarget(heading),
+                    behavior: prefersReducedMotion ? 'instant' : 'smooth'
+                });
                 history.replaceState(null, '', `#${targetId}`);
-                setPanelOpen(false);
+                setPanelOpen(false, { restoreFocus: false });
                 return;
             }
 
@@ -420,7 +465,10 @@ export function initExpressiveFloatingTOC() {
         }, true);
 
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') setPanelOpen(false);
+            if (event.key === 'Escape' && getRefs().tocPanel?.classList.contains('is-active')) {
+                event.preventDefault();
+                setPanelOpen(false);
+            }
         });
 
         window.addEventListener('scroll', updateActiveLink, { passive: true });
