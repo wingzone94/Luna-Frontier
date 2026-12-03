@@ -43,6 +43,7 @@ get_header();
 
             <div class="m3-article__body m3-reveal">
                 <?php get_template_part( 'template-parts/single/inline-toc' ); ?>
+                <?php node_render_follow_up( get_the_ID() ); ?>
                 <?php the_content(); ?>
             </div>
 
