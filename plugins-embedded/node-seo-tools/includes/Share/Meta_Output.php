@@ -38,7 +38,7 @@ final class Meta_Output {
 			array(
 				'type'              => 'boolean',
 				'single'            => true,
-				'default'           => false,
+				'default'           => true,
 				'show_in_rest'      => true,
 				'sanitize_callback' => 'rest_sanitize_boolean',
 				'auth_callback'     => static function ( $allowed, $meta_key, $post_id ): bool {

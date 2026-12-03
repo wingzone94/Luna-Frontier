@@ -77,6 +77,7 @@ class Node_SEO_OGP_Featured_Test extends WP_UnitTestCase {
 	}
 
 	public function test_toggle_off_uses_generated_ogp(): void {
+		update_post_meta( $this->post_id, '_node_ogp_use_featured_image', false );
 		$html = $this->render_meta();
 		$this->assertStringContainsString( 'content="https://example.org/ogp/generated.png"', $html );
 		$this->assertStringContainsString( 'property="og:image:type" content="image/png"', $html );
@@ -84,7 +85,7 @@ class Node_SEO_OGP_Featured_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'property="og:title" content="', $html );
 	}
 
-	public function test_toggle_on_uses_featured_image_dimensions_and_type(): void {
+	public function test_unset_toggle_uses_featured_image_dimensions_and_type(): void {
 		$image = imagecreatetruecolor( 600, 315 );
 		$this->image_file = tempnam( sys_get_temp_dir(), 'ogp-featured-' ) . '.jpg';
 		imagejpeg( $image, $this->image_file );
@@ -93,8 +94,7 @@ class Node_SEO_OGP_Featured_Test extends WP_UnitTestCase {
 		$this->attachment_id = self::factory()->attachment->create_upload_object( $this->image_file, $this->post_id );
 		$this->assertGreaterThan( 0, $this->attachment_id );
 		set_post_thumbnail( $this->post_id, $this->attachment_id );
-		update_post_meta( $this->post_id, '_node_ogp_use_featured_image', true );
-
+		$this->assertFalse( metadata_exists( 'post', $this->post_id, '_node_ogp_use_featured_image' ) );
 		$html = $this->render_meta();
 		$this->assertStringContainsString( 'property="og:image:width" content="600"', $html );
 		$this->assertStringContainsString( 'property="og:image:height" content="315"', $html );
@@ -111,6 +111,11 @@ class Node_SEO_OGP_Featured_Test extends WP_UnitTestCase {
 	public function test_editor_can_save_toggle_through_rest(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		wp_set_current_user( $user_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $this->post_id );
+		$request->set_param( 'meta', array( '_node_ogp_use_featured_image' => false ) );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertFalse( (bool) get_post_meta( $this->post_id, '_node_ogp_use_featured_image', true ) );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $this->post_id );
 		$request->set_param( 'meta', array( '_node_ogp_use_featured_image' => true ) );
