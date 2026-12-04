@@ -76,9 +76,8 @@ body.lf-theme .lf-home__more-button:focus-visible { outline: 2px solid var(--lf-
 body.lf-theme .lf-home__more-button .material-symbols-outlined { font-size: 18px; }
 body.lf-theme .lf-home-story { min-width: 0; }
 body.lf-theme .lf-home-story__link { display: flex; height: 100%; gap: 18px; }
-body.lf-theme .lf-home-story__visual { position: relative; flex-shrink: 0; background: var(--lf-home-canvas); overflow: hidden; border-radius: var(--md-sys-shape-corner-small); }
+body.lf-theme .lf-home-story__visual { position: relative; flex-shrink: 0; background: var(--lf-paper-sunken, var(--lf-home-paper)); overflow: hidden; border-radius: var(--md-sys-shape-corner-small); }
 body.lf-theme .lf-home-story__visual img { display: block; width: 100%; height: 100%; object-fit: cover; }
-body.lf-theme .lf-home-story__placeholder { display: grid; place-items: center; width: 100%; height: 100%; min-height: inherit; color: var(--lf-home-muted); font-size: 36px; }
 body.lf-theme .lf-home-story__body { min-width: 0; flex: 1; }
 body.lf-theme .lf-home-story h3 { font-size: 17px; font-weight: 750; line-height: 1.5; overflow-wrap: anywhere; color: var(--lf-home-ink); }
 body.lf-theme .lf-home-story__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 4px; font-size: 12px; color: var(--lf-home-muted); font-variant-numeric: tabular-nums; }

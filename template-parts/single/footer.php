@@ -46,9 +46,11 @@ declare(strict_types=1);
     <nav class="m3-post-navigation" aria-label="前後の記事">
         <?php if ($prev_post) : ?>
         <?php $prev_thumb = get_the_post_thumbnail_url($prev_post->ID, 'medium_large'); ?>
-        <a href="<?php echo esc_url( get_permalink( $prev_post->ID ) ); ?>" class="m3-elevated-nav-card m3-ripple-host<?php echo $prev_thumb ? '' : ' m3-elevated-nav-card--plain'; ?>">
+        <a href="<?php echo esc_url( get_permalink( $prev_post->ID ) ); ?>" class="m3-elevated-nav-card m3-ripple-host">
             <?php if ($prev_thumb) : ?>
                 <img class="m3-elevated-nav-card__bg" src="<?php echo esc_url($prev_thumb); ?>" alt="" loading="lazy" decoding="async">
+            <?php else : ?>
+                <span class="m3-elevated-nav-card__bg lf-post-placeholder-frame" aria-hidden="true"><span class="lf-post-placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span></span>
             <?php endif; ?>
             <div class="m3-elevated-nav-card__content">
                 <span class="m3-elevated-nav-card__label">
@@ -62,9 +64,11 @@ declare(strict_types=1);
         
         <?php if ($next_post) : ?>
         <?php $next_thumb = get_the_post_thumbnail_url($next_post->ID, 'medium_large'); ?>
-        <a href="<?php echo esc_url( get_permalink( $next_post->ID ) ); ?>" class="m3-elevated-nav-card m3-ripple-host<?php echo $next_thumb ? '' : ' m3-elevated-nav-card--plain'; ?>" style="text-align: right;">
+        <a href="<?php echo esc_url( get_permalink( $next_post->ID ) ); ?>" class="m3-elevated-nav-card m3-ripple-host" style="text-align: right;">
             <?php if ($next_thumb) : ?>
                 <img class="m3-elevated-nav-card__bg" src="<?php echo esc_url($next_thumb); ?>" alt="" loading="lazy" decoding="async">
+            <?php else : ?>
+                <span class="m3-elevated-nav-card__bg lf-post-placeholder-frame" aria-hidden="true"><span class="lf-post-placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span></span>
             <?php endif; ?>
             <div class="m3-elevated-nav-card__content" style="align-items: flex-end;">
                 <span class="m3-elevated-nav-card__label">

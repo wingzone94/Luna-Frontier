@@ -106,9 +106,10 @@
 
 .lf-hero-slide__fallback,
 .lf-hero-slide--no-image .lf-hero-slide__media {
-	background:
-		radial-gradient(120% 80% at 80% 30%, rgb(255 153 0 / 0.28), transparent 55%),
-		linear-gradient(135deg, #1b2434 0%, #31405a 100%);
+	display: grid;
+	place-items: center;
+	background: var(--lf-paper-sunken, var(--md-sys-color-surface-container, #f3eee8));
+	color: var(--lf-on-surface-muted, #6b5e52);
 }
 
 .lf-hero-slide__overlay {
