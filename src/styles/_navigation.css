@@ -274,7 +274,7 @@
     font-weight: 800;
     line-height: 1.4;
     color: var(--md-sys-color-on-surface);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 .m3-elevated-nav-card--plain {

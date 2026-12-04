@@ -64,7 +64,7 @@ final class TemplateController {
 
 			return array(
 				'datetime'      => $manual,
-				'display'       => str_replace( '-', '/', $manual ),
+				'display'       => self::formatSiteDate( $manual ),
 				'display_short' => $short,
 			);
 		}
@@ -82,8 +82,27 @@ final class TemplateController {
 
 		return array(
 			'datetime'      => get_the_modified_date( 'c', $post_id ),
-			'display'       => get_the_modified_date( 'Y/m/d', $post_id ),
+			'display'       => get_the_modified_date( self::siteDateFormat(), $post_id ),
 			'display_short' => $short,
 		);
+	}
+
+	/**
+	 * Article headers print the published date with the site date_format option.
+	 * Updated dates use that same format so the two labels do not diverge.
+	 */
+	private static function siteDateFormat(): string {
+		$format = (string) get_option( 'date_format' );
+
+		return '' !== $format ? $format : 'Y年n月j日';
+	}
+
+	private static function formatSiteDate( string $mysql_date ): string {
+		$timestamp = strtotime( $mysql_date . ' 00:00:00' );
+		if ( false === $timestamp ) {
+			return $mysql_date;
+		}
+
+		return date_i18n( self::siteDateFormat(), $timestamp );
 	}
 }

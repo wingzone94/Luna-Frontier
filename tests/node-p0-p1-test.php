@@ -23,17 +23,20 @@ class Node_P0_P1_Test extends WP_UnitTestCase {
 	}
 
 	public function test_real_later_update_and_same_day_manual_disclosure_are_kept(): void {
+		update_option( 'date_format', 'Y年n月j日' );
 		$id = $this->dated_post( '2025-02-10 12:00:00', '2025-02-11 14:00:00' );
-		$this->assertSame( '2025/02/11', TemplateController::getPostModifiedDisplay( $id )['display'] );
+		$this->assertSame( '2025年2月11日', TemplateController::getPostModifiedDisplay( $id )['display'] );
+		$this->assertSame( get_the_modified_date( '', $id ), TemplateController::getPostModifiedDisplay( $id )['display'] );
 		update_post_meta( $id, '_node_manual_modified_date', '2025-02-10' );
 		$this->assertSame( '2025-02-10', TemplateController::getPostModifiedDisplay( $id )['datetime'] );
 	}
 
 	public function test_invalid_or_future_manual_dates_fall_back_to_real_update(): void {
+		update_option( 'date_format', 'Y年n月j日' );
 		$id = $this->dated_post( '2025-02-10 12:00:00', '2025-02-11 14:00:00' );
 		foreach ( array( '2025-02-30', '2099-01-01', '2025-13-01', 'invalid' ) as $date ) {
 			update_post_meta( $id, '_node_manual_modified_date', $date );
-			$this->assertSame( '2025/02/11', TemplateController::getPostModifiedDisplay( $id )['display'] );
+			$this->assertSame( '2025年2月11日', TemplateController::getPostModifiedDisplay( $id )['display'] );
 		}
 	}
 

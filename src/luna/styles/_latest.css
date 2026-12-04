@@ -77,8 +77,8 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 	body.lf-theme .lf-topic-archive .is-card .m3-label--category {
 		min-inline-size: 0;
 		padding-inline: 0.5em;
-		white-space: normal;
-		overflow-wrap: anywhere;
+		white-space: nowrap;
+		overflow-wrap: normal;
 	}
 }
 

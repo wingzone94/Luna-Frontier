@@ -313,6 +313,38 @@ body.lf-theme:has(.lf-topic-nav__group--spotlight) .special-features {
 	}
 }
 
+/*
+ * 特集名はおすすめカテゴリと同じく、行の中に収まるだけ並べて折り返す。
+ * 1件ずつ全幅にして省略記号と横スクロールバーを出さない。
+ */
+body.lf-theme .lf-topic-nav__features {
+	flex-wrap: wrap;
+	overflow: visible;
+	scrollbar-width: none;
+	scroll-snap-type: none;
+}
+
+body.lf-theme .lf-topic-nav__features > li {
+	flex: 0 1 auto;
+	inline-size: auto;
+	max-inline-size: 100%;
+	scroll-snap-align: unset;
+}
+
+body.lf-theme .lf-topic-nav__features a {
+	white-space: normal;
+	max-inline-size: 100%;
+}
+
+body.lf-theme .lf-topic-nav__features .lf-topic-nav__label {
+	overflow: visible;
+	text-overflow: clip;
+	white-space: normal;
+	text-wrap: pretty;
+	line-break: strict;
+	overflow-wrap: break-word;
+}
+
 /* ---------------------------------------------------------------------
  * Footer
  * --------------------------------------------------------------------- */
