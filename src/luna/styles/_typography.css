@@ -184,7 +184,12 @@ body.lf-theme .m3-article__body h2:not(:where(.m3-notice *))::before {
 	background: var(--lf-heading-line-h2);
 }
 
-/* 日本語の文節を優先し、収まらない英数字や URL も折り返す。 */
+/*
+ * タイトル・見出し・カード見出しの共通改行。
+ * 文節（auto-phrase）と禁則（line-break: strict）を優先し、
+ * 収まらない語だけを折り返す。anywhere は単語の途中で切るため使わない。
+ * pretty は末尾1〜2文字の孤立を避ける。
+ */
 body.lf-theme :is(
 	.lf-article-header__title,
 	.m3-article__body :is(h1, h2, h3, h4, p, li, dd):not(:where(pre *, .m3-notice *)),
@@ -197,6 +202,7 @@ body.lf-theme :is(
 	.lf-home-story__excerpt,
 	.lf-hero-slide__title,
 	.lf-hero-thumb__label,
+	.lf-topic-nav__label,
 	.lf-toc__link,
 	.m3-elevated-nav-card__title,
 	.m3-game-card__body :is(h4, p),
@@ -206,7 +212,16 @@ body.lf-theme :is(
 	line-break: strict;
 	word-break: normal;
 	word-break: auto-phrase;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
+	text-wrap: pretty;
+}
+
+/* バッジはピルの中で折らない。長い名前はピルごと次の行へ送る。 */
+body.lf-theme :is(.m3-label--category, .lf-home-story__category, .lf-hero-slide__category) {
+	white-space: nowrap;
+	overflow-wrap: normal;
+	line-break: strict;
+	max-inline-size: 100%;
 }
 
 body.lf-theme :is(.lf-heading-toc .lf-toc__link, .m3-elevated-nav-card__title):lang(ja) {

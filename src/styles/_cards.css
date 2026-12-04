@@ -768,8 +768,8 @@ body.lf-theme.lf-legacy-archive .m3-card__title:lang(ja) {
         }
 
         :is(.l-card-grid__items, .m3-post-grid__container) :is(.c-card, .m3-card) .m3-label--category {
-            white-space: normal;
-            overflow-wrap: anywhere;
+            white-space: nowrap;
+            overflow-wrap: normal;
         }
 
         :is(.l-card-grid__items, .m3-post-grid__container) :is(.c-card, .m3-card) :is(.c-card__dates, .m3-card__dates, .c-card__date, .m3-card__date) {
