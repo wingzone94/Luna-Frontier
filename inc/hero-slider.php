@@ -136,6 +136,34 @@ function lf_hero_slider_get_query_args(): array {
 }
 
 /**
+ * Prefer posts that have an eyecatch, except when an editor listed exact IDs.
+ *
+ * If the thumbnail requirement matches nothing, the original query is used so
+ * the hero still renders.
+ */
+function lf_hero_slider_query_posts(): WP_Query {
+	$args     = lf_hero_slider_get_query_args();
+	$settings = lf_hero_slider_get_settings();
+	if ( 'ids' === $settings['source'] ) {
+		return new WP_Query( $args );
+	}
+
+	$with_image               = $args;
+	$with_image['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		array(
+			'key'     => '_thumbnail_id',
+			'compare' => 'EXISTS',
+		),
+	);
+	$query = new WP_Query( $with_image );
+	if ( $query->have_posts() ) {
+		return $query;
+	}
+
+	return new WP_Query( $args );
+}
+
+/**
  * Measure effective Japanese-equivalent character count of a slide title.
  *
  * Counts full-width characters as 1 and half-width characters as 0.5 (rounded up)
@@ -217,7 +245,7 @@ function lf_hero_slider_get_slides(): array {
 		return array();
 	}
 
-	$query  = new WP_Query( lf_hero_slider_get_query_args() );
+	$query  = lf_hero_slider_query_posts();
 	$slides = array();
 
 	if ( $query->have_posts() ) {

@@ -244,6 +244,11 @@
     object-position: center top;
 }
 
+.m3-elevated-nav-card__bg.lf-post-placeholder-frame {
+    display: flex;
+    object-fit: unset;
+}
+
 .m3-elevated-nav-card:hover {
     transform: translateY(-4px);
     box-shadow: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px 0 rgba(0, 0, 0, 0.3);

@@ -57,7 +57,7 @@ $lf_category = $lf_terms ? node_render_category_label(
 				echo 'news' === $lf_variant ? node_defer_image_html( $lf_image_html ) : $lf_image_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				?>
 			<?php else : ?>
-				<span class="lf-home-story__placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span>
+				<span class="lf-post-placeholder lf-home-story__placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span>
 			<?php endif; ?>
 		</div>
 		<div class="lf-home-story__body">
