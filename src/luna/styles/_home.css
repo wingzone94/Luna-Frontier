@@ -36,7 +36,9 @@ body.lf-theme .lf-home__intro { color: var(--lf-home-muted); font-size: 14px; }
 body.lf-theme .lf-home .lf-home__more { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; color: var(--lf-home-accent); font-size: 14px; font-weight: 700; }
 body.lf-theme .lf-home__news-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 body.lf-theme .lf-home__news { margin-bottom: 24px; }
-body.lf-theme .lf-home__columns { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr); gap: 20px; align-items: start; }
+body.lf-theme .lf-home__columns { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr); gap: 20px; align-items: stretch; }
+body.lf-theme .lf-home__latest { display: flex; flex-direction: column; min-height: 100%; }
+body.lf-theme .lf-home__story-list { flex: 1 1 auto; }
 body.lf-theme :is(.lf-home__latest, .lf-home__aside) { min-width: 0; }
 body.lf-theme .lf-home__aside { display: grid; gap: 16px; }
 @media (min-width: 1001px) {
