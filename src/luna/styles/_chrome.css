@@ -314,35 +314,34 @@ body.lf-theme:has(.lf-topic-nav__group--spotlight) .special-features {
 }
 
 /*
- * 特集名はおすすめカテゴリと同じく、行の中に収まるだけ並べて折り返す。
- * 1件ずつ全幅にして省略記号と横スクロールバーを出さない。
+ * 特集名は1行のままにする。長い名前は棚の幅で末尾を省略し、
+ * 折り返しでも横スクロールバーでも高さを増やさない。
+ * おすすめカテゴリ側の折り返しは変えない。
  */
 body.lf-theme .lf-topic-nav__features {
-	flex-wrap: wrap;
-	overflow: visible;
+	flex-wrap: nowrap;
 	scrollbar-width: none;
-	scroll-snap-type: none;
 }
 
-body.lf-theme .lf-topic-nav__features > li {
-	flex: 0 1 auto;
-	inline-size: auto;
-	max-inline-size: 100%;
-	scroll-snap-align: unset;
+body.lf-theme .lf-topic-nav__features::-webkit-scrollbar {
+	display: none;
+	block-size: 0;
 }
 
 body.lf-theme .lf-topic-nav__features a {
-	white-space: normal;
-	max-inline-size: 100%;
+	white-space: nowrap;
 }
 
-body.lf-theme .lf-topic-nav__features .lf-topic-nav__label {
-	overflow: visible;
-	text-overflow: clip;
-	white-space: normal;
-	text-wrap: pretty;
-	line-break: strict;
-	overflow-wrap: break-word;
+/* 共通の日本語タイトル規則より詳しくして、特集名だけは1行で省略する。 */
+body.lf-theme .lf-topic-nav__features .lf-topic-nav__label:lang(ja) {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-wrap: nowrap;
+	line-break: auto;
+	word-break: normal;
+	overflow-wrap: normal;
 }
 
 /* ---------------------------------------------------------------------
