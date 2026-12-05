@@ -42,6 +42,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -175,7 +177,9 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --retry 10 --retry-connrefused -fsS "$ARTICLE_SPOILER_TEST_URL" -o /dev/null
           bun x playwright install --with-deps chromium webkit
-          node --test scripts/article-spoiler-browser.test.mjs
+          node --test --test-reporter=tap scripts/article-spoiler-browser.test.mjs | tee "$RUNNER_TEMP/article.tap"
+          grep -Fxq '# pass 8' "$RUNNER_TEMP/article.tap"
+          grep -Fxq '# skipped 0' "$RUNNER_TEMP/article.tap"
 
       - name: Run PHP regression scripts
         env:
@@ -205,6 +209,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -227,6 +233,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -237,5 +245,12 @@ jobs:
         run: bun x playwright install --with-deps chromium webkit
       - name: Build frontend
         run: bun run build
+      - name: Verify all eight command block tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap scripts/command-block.test.mjs | tee "$RUNNER_TEMP/command.tap"
+          grep -Fxq '# pass 8' "$RUNNER_TEMP/command.tap"
+          grep -Fxq '# skipped 0' "$RUNNER_TEMP/command.tap"
       - name: Check UI accessibility, archive flow, and table guides
         run: bun run test:ui-a11y
