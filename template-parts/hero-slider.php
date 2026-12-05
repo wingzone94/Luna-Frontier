@@ -81,6 +81,7 @@ $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 
 
 									<div class="lf-hero-slide__meta">
+										<?php do_action( 'luminous_article_card_notice', (int) $slide['id'] ); ?>
 										<time class="lf-hero-slide__date" datetime="<?php echo esc_attr( $slide['datetime'] ); ?>">
 											<?php echo esc_html( $slide['date'] ); ?>
 										</time>

@@ -23,9 +23,9 @@ define( 'LUMINOUS_INTER_DIR', plugin_dir_path( __FILE__ ) );
 $luminous_inter_embedded_dir = get_template_directory() . '/plugins-embedded/luminous-interactivity/';
 define(
 	'LUMINOUS_INTER_URL',
-	is_dir( $luminous_inter_embedded_dir )
+	realpath( __DIR__ ) === realpath( $luminous_inter_embedded_dir )
 		? get_template_directory_uri() . '/plugins-embedded/luminous-interactivity/'
-		: content_url( '/plugins/luminous-interactivity/' )
+		: plugin_dir_url( __FILE__ )
 );
 
 /**
@@ -50,6 +50,7 @@ final class Luminous_Interactivity {
 	private function load_dependencies(): void {
 		require_once LUMINOUS_INTER_DIR . 'includes/spoiler.php';
 		require_once LUMINOUS_INTER_DIR . 'includes/cero-z.php';
+		require_once LUMINOUS_INTER_DIR . 'includes/article-spoiler.php';
 
 		if ( is_admin() ) {
 			require_once LUMINOUS_INTER_DIR . 'admin/meta-box-cero-z.php';
@@ -89,7 +90,7 @@ final class Luminous_Interactivity {
 		if ( $post instanceof WP_Post ) {
 			$has_spoiler = has_shortcode( (string) $post->post_content, 'spoiler' ) || str_contains( (string) $post->post_content, 'luminous-spoiler' );
 			$is_cero_z   = '1' === get_post_meta( $post->ID, '_node_is_cero_z', true );
-			if ( ! $has_spoiler && ! $is_cero_z ) {
+			if ( ! $has_spoiler && ! $is_cero_z && ! luminous_article_has_spoiler( $post->ID ) ) {
 				return;
 			}
 		}
@@ -97,13 +98,13 @@ final class Luminous_Interactivity {
 			'luminous-interactivity',
 			LUMINOUS_INTER_URL . 'assets/css/interactivity.css',
 			[],
-			LUMINOUS_INTER_VERSION
+			(string) filemtime( LUMINOUS_INTER_DIR . 'assets/css/interactivity.css' )
 		);
 		wp_enqueue_script(
 			'luminous-interactivity',
 			LUMINOUS_INTER_URL . 'assets/js/interactivity.js',
 			[],
-			LUMINOUS_INTER_VERSION,
+			(string) filemtime( LUMINOUS_INTER_DIR . 'assets/js/interactivity.js' ),
 			true
 		);
 	}

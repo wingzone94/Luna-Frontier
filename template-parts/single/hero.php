@@ -28,7 +28,7 @@ $lf_has_thumb = has_post_thumbnail( $lf_post_id );
 $lf_is_primary_page = ( 1 === max( 1, (int) get_query_var( 'page' ) ) );
 
 $lf_summary = (string) get_post_meta( $lf_post_id, '_node_ai_summary', true );
-$lf_show_summary = ( '' !== trim( $lf_summary ) ) && $lf_is_primary_page;
+$lf_show_summary = ( '' !== trim( $lf_summary ) ) && $lf_is_primary_page && empty( $args['article_spoiler'] );
 
 // Header 内で描画したことを、template-parts/ai-summary.php へ伝える（二重表示防止）。
 if ( $lf_show_summary ) {
@@ -195,16 +195,7 @@ if ( ! $lf_library instanceof WP_Post || 'node_library' !== $lf_library->post_ty
 
 		<?php // 5. Intelligence Summary（Header の Paper へ統合。Title より目立たせない） ?>
 		<?php if ( $lf_show_summary ) : ?>
-			<details class="lf-intelligence-summary" id="m3-ai-summary" open>
-				<summary class="lf-intelligence-summary__head">
-					<span class="material-symbols-outlined lf-intelligence-summary__icon" data-icon="auto_awesome" aria-hidden="true"></span>
-					<span class="lf-system-label">Intelligence Summary</span>
-				</summary>
-				<div class="lf-intelligence-summary__body">
-					<p class="lf-intelligence-summary__text"><?php echo esc_html( wp_strip_all_tags( $lf_summary ) ); ?></p>
-					<p class="lf-intelligence-summary__credit">by Gemini</p>
-				</div>
-			</details>
+			<?php get_template_part( 'template-parts/single/intelligence-summary', null, array( 'summary' => $lf_summary ) ); ?>
 		<?php endif; ?>
 	</div>
 </header>

@@ -69,6 +69,7 @@ $lf_category = $lf_terms ? node_render_category_label(
 				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C, $lf_story ) ); ?>"><?php echo esc_html( get_the_date( 'Y.m.d', $lf_story ) ); ?></time>
 			</div>
 			<?php endif; ?>
+			<?php do_action( 'luminous_article_card_notice', $lf_story->ID ); ?>
 			<h3><?php echo esc_html( $lf_title ); ?></h3>
 			<?php if ( 'popular' !== $lf_variant && $lf_excerpt ) : ?><p class="lf-home-story__excerpt"><?php echo esc_html( $lf_excerpt ); ?></p><?php endif; ?>
 			<?php if ( 'news' === $lf_variant && '' !== $lf_category ) : ?>

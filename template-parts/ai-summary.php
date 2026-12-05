@@ -18,6 +18,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 $lf_mode = $args['mode'] ?? 'card';
 
 if ( 'single' === $lf_mode ) {
+	if ( ! empty( $args['article_spoiler'] ) ) {
+		get_template_part( 'template-parts/single/intelligence-summary', null, $args );
+	}
 	return;
 }
 

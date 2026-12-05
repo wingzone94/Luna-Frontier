@@ -173,7 +173,7 @@ function node_seo_meta_description() {
         if ( is_singular( 'post' ) ) {
             $current_page = max( 1, (int) get_query_var( 'page' ) );
 
-            if ( $current_page > 1 ) {
+            if ( $current_page > 1 && ! ( function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( get_queried_object_id() ) ) ) {
                 $content = get_post_field( 'post_content', get_queried_object_id() );
                 $pages   = is_string( $content ) ? preg_split( '/<!--\s*nextpage\s*-->/i', $content ) : array();
 

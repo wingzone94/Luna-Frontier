@@ -742,7 +742,8 @@ namespace LuminousCore\Engine {
 			$query                         = new \WP_Query( $args );
 			$results                       = array_map(
 				static function ( \WP_Post $post ): array {
-					$excerpt = has_excerpt( $post )
+					$spoiler = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post->ID );
+					$excerpt = ( $spoiler || has_excerpt( $post ) )
 						? get_the_excerpt( $post )
 						: wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 24 );
 					$excerpt = html_entity_decode(
@@ -756,6 +757,7 @@ namespace LuminousCore\Engine {
 						'title'        => get_the_title( $post ),
 						'url'          => get_permalink( $post ),
 						'excerpt'      => $excerpt,
+						'spoiler_label' => $spoiler ? __( 'ネタバレ注意', 'luminous-interactivity' ) : '',
 						'date'         => get_the_date( 'c', $post ),
 						'date_display' => get_the_date( get_option( 'date_format' ), $post ),
 					);
