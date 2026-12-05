@@ -826,6 +826,12 @@ export function initSearchBar() {
             excerpt.textContent = result.excerpt;
 
             title.append(link);
+            if (result.spoiler_label) {
+                const badge = document.createElement('span');
+                badge.className = 'luminous-article-spoiler-badge';
+                badge.textContent = result.spoiler_label;
+                article.append(badge);
+            }
             article.append(title, meta, excerpt);
             item.append(article);
             fragment.append(item);

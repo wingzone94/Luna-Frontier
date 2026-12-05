@@ -18,10 +18,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! function_exists( 'luminous_nexus_get_ogp_data' ) ) :
 function luminous_nexus_get_ogp_data( $url ) {
 	$transient_key = 'luminous_ogp_' . md5( $url );
-	$cached = get_transient( $transient_key );
-	if ( false !== $cached ) {
-		return $cached;
-	}
 
 	$ogp = [
 		'title'       => '',
@@ -45,11 +41,16 @@ function luminous_nexus_get_ogp_data( $url ) {
 				$ogp['site_name']   = get_bloginfo( 'name' );
 				$ogp['is_internal'] = true;
 				$ogp['favicon']     = get_site_icon_url( 32 );
-				set_transient( $transient_key, $ogp, WEEK_IN_SECONDS );
 				return $ogp;
 			}
 			return false;
 		}
+	}
+
+	// Local descriptions always use the current article settings.
+	$cached = get_transient( $transient_key );
+	if ( false !== $cached ) {
+		return $cached;
 	}
 
 	// 外部サイトからの取得

@@ -127,7 +127,9 @@ function node_render_x_rss_feed() {
             <description>
                 <![CDATA[
                 <?php 
-                $summary = get_post_meta( $post->ID, '_node_ai_summary', true );
+                $summary = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post->ID )
+                    ? get_the_excerpt( $post )
+                    : get_post_meta( $post->ID, '_node_ai_summary', true );
                 $trimmed = $summary ? wp_trim_words( (string) $summary, 50 ) : '';
                 $trimmed = (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $trimmed );
                 echo str_replace( ']]>', ']]]]><![CDATA[>', $trimmed );
