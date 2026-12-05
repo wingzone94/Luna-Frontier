@@ -8,7 +8,17 @@ export function initExpressiveFloatingTOC() {
     const ageGate = document.querySelector('details.luminous-article-age');
     const isGated = () => spoiler && (!spoiler.open || (ageGate && !ageGate.open));
     const headingSelector = 'h1, h2, h3, h4, h5, h6';
+    let requestedTocId = '';
+    let requestedTocUntil = 0;
+    const concealedHeadingSelector = '.wp-block-node-spoiler, .node-spoiler, .node-spoiler__content, .node-spoiler-inline';
     const normalizeText = (value) => value.replace(/\s+/g, ' ').trim();
+    const publicHeadingText = (heading) => {
+        const clone = heading.cloneNode(true);
+        clone.querySelectorAll('.node-spoiler, .node-spoiler-inline, .node-spoiler__content, .node-spoiler-label, .node-spoiler-toggle, .node-spoiler-show, .node-spoiler-hide').forEach((element) => {
+            element.remove();
+        });
+        return normalizeText(clone.textContent || '');
+    };
     const slugify = (value) => {
         return normalizeText(value)
             .toLowerCase()
@@ -147,6 +157,26 @@ export function initExpressiveFloatingTOC() {
             if (scrollBase >= top) currentId = heading.id;
         });
 
+        // クリック直後は、スクロールが読み位置へ届く前でもリンク先を現在地にする。
+        if (requestedTocId && performance.now() < requestedTocUntil && headings.some((heading) => heading.id === requestedTocId)) {
+            currentId = requestedTocId;
+        }
+
+        // 記事末尾ではリンク先の見出しが読み位置まで届かない。ハッシュと現在地を一致させる。
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (window.scrollY >= maxScroll - 2 && location.hash.length > 1) {
+            let hashId = '';
+            try {
+                hashId = decodeURIComponent(location.hash.slice(1));
+            } catch {
+                hashId = '';
+            }
+            const hashed = headings.find((heading) => heading.id === hashId);
+            if (hashed && hashed.getBoundingClientRect().top + window.scrollY > scrollBase) {
+                currentId = hashId;
+            }
+        }
+
         tocContainer.querySelectorAll('.m3-toc-link').forEach((link) => {
             const isActive = link.dataset.tocTarget === currentId
                 && link.getAttribute('href')?.startsWith('#');
@@ -237,10 +267,10 @@ export function initExpressiveFloatingTOC() {
         if (!article) return;
 
         headings = isGated() ? [] : Array.from(article.querySelectorAll(headingSelector)).filter((heading) => {
-            if (heading.closest('.wp-block-node-spoiler, #m3-sticky-toc, #m3-inline-toc, #comments, #comments-section, .m3-post-comment-toc')) {
+            if (heading.closest(`${concealedHeadingSelector}, #m3-sticky-toc, #m3-inline-toc, #comments, #comments-section, .m3-post-comment-toc`)) {
                 return false;
             }
-            return Boolean(normalizeText(heading.textContent || ''));
+            return Boolean(publicHeadingText(heading));
         });
         const articleTocItems = isGated() ? [] : getArticleTocItems();
         const currentArticleTocItems = articleTocItems.filter((item) => item.current);
@@ -300,7 +330,7 @@ export function initExpressiveFloatingTOC() {
         headings.forEach((heading, index) => {
             if (!heading.id) {
                 const tocItem = currentArticleTocItems[currentHeadingIndex];
-                const slug = slugify(heading.textContent || `section-${index + 1}`);
+                const slug = slugify(publicHeadingText(heading) || `section-${index + 1}`);
                 const baseId = tocItem?.id || (slug ? `toc-${slug}` : `section-${index + 1}`);
                 let nextId = baseId;
                 let suffix = 2;
@@ -363,7 +393,7 @@ export function initExpressiveFloatingTOC() {
         }
 
         const nextSignature = headings.map((heading) => {
-            return `${heading.tagName.toLowerCase()}|${heading.id}|${normalizeText(heading.textContent || '')}`;
+            return `${heading.tagName.toLowerCase()}|${heading.id}|${publicHeadingText(heading)}`;
         }).join('||');
 
         if (tocContainer.dataset.m3Signature === nextSignature && tocContainer.dataset.m3State === 'filled') {
@@ -387,7 +417,7 @@ export function initExpressiveFloatingTOC() {
             link.className = 'm3-toc-link';
             link.href = `#${heading.id}`;
             link.dataset.tocTarget = heading.id;
-            link.textContent = normalizeText(heading.textContent || '');
+            link.textContent = publicHeadingText(heading);
 
             item.appendChild(link);
             list.appendChild(item);
@@ -445,11 +475,19 @@ export function initExpressiveFloatingTOC() {
                 }
                 heading.focus({ preventScroll: true });
                 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                window.scrollTo({
-                    top: getScrollTarget(heading),
-                    behavior: prefersReducedMotion ? 'instant' : 'smooth'
-                });
+                requestedTocId = targetId;
+                requestedTocUntil = performance.now() + 800;
                 history.replaceState(null, '', `#${targetId}`);
+                const scrollTop = getScrollTarget(heading);
+                try {
+                    window.scrollTo({
+                        top: scrollTop,
+                        behavior: prefersReducedMotion ? 'auto' : 'smooth'
+                    });
+                } catch {
+                    window.scrollTo(0, scrollTop);
+                }
+                updateActiveLink();
                 setPanelOpen(false, { restoreFocus: false });
                 return;
             }

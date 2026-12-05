@@ -743,9 +743,12 @@ namespace LuminousCore\Engine {
 			$results                       = array_map(
 				static function ( \WP_Post $post ): array {
 					$spoiler = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post->ID );
+					$source  = function_exists( 'luminous_strip_spoiler_disclosure' )
+						? luminous_strip_spoiler_disclosure( (string) $post->post_content )
+						: (string) $post->post_content;
 					$excerpt = ( $spoiler || has_excerpt( $post ) )
 						? get_the_excerpt( $post )
-						: wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 24 );
+						: wp_trim_words( wp_strip_all_tags( strip_shortcodes( $source ) ), 24 );
 					$excerpt = html_entity_decode(
 						wp_strip_all_tags( $excerpt ),
 						ENT_QUOTES | ENT_HTML5,

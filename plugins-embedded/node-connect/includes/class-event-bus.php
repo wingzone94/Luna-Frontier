@@ -231,7 +231,10 @@ final class Node_Connect_Event_Bus {
 
 		$excerpt = self::get_spoiler_safe_summary( $post );
 		if ( null === $excerpt ) {
-			$excerpt = has_excerpt( $post ) ? get_the_excerpt( $post ) : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 60, '…' );
+			$source  = function_exists( 'luminous_strip_spoiler_disclosure' )
+				? luminous_strip_spoiler_disclosure( (string) $post->post_content )
+				: (string) $post->post_content;
+			$excerpt = has_excerpt( $post ) ? get_the_excerpt( $post ) : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $source ) ), 60, '…' );
 		}
 
 		return [

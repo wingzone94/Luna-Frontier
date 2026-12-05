@@ -574,6 +574,17 @@ function setupAsideTocProgress() {
     for (const entry of headings) {
       if (entry.heading.getBoundingClientRect().top <= marker) current = entry;
     }
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (window.scrollY >= maxScroll - 2 && location.hash.length > 1) {
+      let hashId = '';
+      try {
+        hashId = decodeURIComponent(location.hash.slice(1));
+      } catch {
+        hashId = '';
+      }
+      const hashed = headings.find((entry) => entry.heading.id === hashId);
+      if (hashed && hashed.heading.getBoundingClientRect().top > marker) current = hashed;
+    }
     markCurrentTocLink(list, current.heading.id);
   };
 

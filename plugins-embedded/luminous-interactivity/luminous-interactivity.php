@@ -17,16 +17,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * テーマ同梱版が先に読み込まれていても、単体版の通常有効化を致命的エラーにしない。
+ * Node Connect と同じく、定数は実行時、クラスは条件付きで宣言する。
+ * 先に読み込まれた版の URL 定数を維持し、次のリクエストでは有効な単体版が先に定義する。
+ */
+if ( defined( 'LUMINOUS_INTER_VERSION' ) ) {
+	return;
+}
+
 define( 'LUMINOUS_INTER_VERSION', '1.4.0' );
 define( 'LUMINOUS_INTER_DIR', plugin_dir_path( __FILE__ ) );
 
 $luminous_inter_embedded_dir = get_template_directory() . '/plugins-embedded/luminous-interactivity/';
+$luminous_inter_embedded_real = is_dir( $luminous_inter_embedded_dir ) ? realpath( $luminous_inter_embedded_dir ) : false;
+$luminous_inter_loaded_real   = realpath( __DIR__ );
 define(
 	'LUMINOUS_INTER_URL',
-	realpath( __DIR__ ) === realpath( $luminous_inter_embedded_dir )
+	is_string( $luminous_inter_loaded_real ) && is_string( $luminous_inter_embedded_real ) && $luminous_inter_loaded_real === $luminous_inter_embedded_real
 		? get_template_directory_uri() . '/plugins-embedded/luminous-interactivity/'
 		: plugin_dir_url( __FILE__ )
 );
+unset( $luminous_inter_embedded_dir, $luminous_inter_embedded_real, $luminous_inter_loaded_real );
+
+if ( ! class_exists( 'Luminous_Interactivity', false ) ) :
 
 /**
  * プラグイン初期化
@@ -146,10 +160,17 @@ final class Luminous_Interactivity {
 	}
 }
 
+endif;
+
+if ( ! function_exists( 'luminous_interactivity_init' ) ) :
+
 /**
  * プラグイン起動
  */
 function luminous_interactivity_init(): void {
 	Luminous_Interactivity::instance();
 }
+
+endif;
+
 add_action( 'plugins_loaded', 'luminous_interactivity_init' );

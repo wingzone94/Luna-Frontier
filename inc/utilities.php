@@ -1077,6 +1077,9 @@ function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
     }
 
     $content = (string) $post_obj->post_content;
+    if ( function_exists( 'luminous_strip_spoiler_disclosure' ) ) {
+        $content = luminous_strip_spoiler_disclosure( $content );
+    }
     if ( function_exists( 'excerpt_remove_blocks' ) ) {
         $content = excerpt_remove_blocks( $content );
     }

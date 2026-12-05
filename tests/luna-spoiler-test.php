@@ -59,14 +59,38 @@ class Luna_Spoiler_Test extends WP_UnitTestCase {
 		$post_id = self::factory()->post->create( array( 'post_content' => $content ) );
 		$this->go_to( get_permalink( $post_id ) );
 		$GLOBALS['post'] = get_post( $post_id );
-		$this->assertSame( array( 'Public A', 'Public Details', 'Public B' ), array_column( node_get_article_toc_items( $post_id ), 'text' ) );
-		$this->assertSame( array( '#public-a', '#public-details', '#public-b' ), array_column( node_get_article_toc_export_items( $post_id ), 'href' ) );
+		$this->assertSame( array( 'Public A', 'Public Details', 'Public title with', 'Public B' ), array_column( node_get_article_toc_items( $post_id ), 'text' ) );
+		$this->assertSame( array( '#public-a', '#public-details', '#public-title-with', '#public-b' ), array_column( node_get_article_toc_export_items( $post_id ), 'href' ) );
 		$rendered = node_add_heading_ids( $content );
 		foreach ( array( 'public-a' => 'Public A', 'public-details' => 'Public Details', 'public-b' => 'Public B' ) as $id => $title ) {
 			$this->assertStringContainsString( '<h2 id="' . $id . '">' . $title . '</h2>', $rendered );
 		}
-		$this->assertDoesNotMatchRegularExpression( '/id="[^"]*(spoiler_heading_test|top_secret|second-hidden|third-hidden)/i', $rendered );
+		$this->assertStringContainsString( '<h3 id="public-title-with">Public title with <span class="node-spoiler-inline">TOP_SECRET</span></h3>', $rendered );
+		$this->assertDoesNotMatchRegularExpression( '/id="[^"]*(spoiler_heading_test|top_secret|second-hidden|third-hidden|ネタバレ)/i', $rendered );
 		$this->assertStringNotContainsString( 'data-node-toc-spoiler', $rendered );
+	}
+
+	public function test_shortcode_headings_keep_surrounding_public_ids_unique(): void {
+		require_once dirname( __DIR__ ) . '/inc/toc-engine.php';
+		$content = '<h2>Before</h2>'
+			. '<h2>[spoiler]WHOLE_SHORTCODE_HEADING[/spoiler]</h2>'
+			. '[spoiler]<h2>INNER_SHORTCODE_HEADING</h2>[/spoiler]'
+			. '<h2>After <span class="node-spoiler-inline">INLINE_HEADING_SECRET</span></h2>';
+		$post_id = self::factory()->post->create( array( 'post_content' => $content, 'post_status' => 'publish' ) );
+		$this->go_to( get_permalink( $post_id ) );
+		$items = node_get_article_toc_items( $post_id );
+		$this->assertSame( array( 'Before', 'After' ), array_column( $items, 'text' ) );
+		$this->assertSame( array( 'before', 'after' ), array_column( $items, 'id' ) );
+		$rendered = apply_filters( 'the_content', $content );
+		$this->assertStringContainsString( 'id="before"', $rendered );
+		$this->assertStringContainsString( 'id="after"', $rendered );
+		$this->assertStringNotContainsString( 'id="whole-shortcode-heading"', $rendered );
+		$this->assertStringNotContainsString( 'id="inner-shortcode-heading"', $rendered );
+		$this->assertStringNotContainsString( 'id="inline-heading-secret"', $rendered );
+		$this->assertDoesNotMatchRegularExpression( '/id="[^"]*(whole_shortcode_heading|inner_shortcode_heading|inline_heading_secret|ネタバレを表示|ネタバレを隠す)/i', $rendered );
+		$this->assertSame( array(), node_get_article_toc_items( self::factory()->post->create( array(
+			'post_content' => '<h2>[spoiler]ONLY_HIDDEN[/spoiler]</h2>[spoiler]<h2>ALSO_HIDDEN</h2>[/spoiler]',
+		) ) ) );
 	}
 
 }

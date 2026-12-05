@@ -78,11 +78,26 @@ if ( ! is_int( $post_id ) || $post_id <= 0 ) {
     throw new RuntimeException( 'Could not create the spoiler fixture post.' );
 }
 file_put_contents( __DIR__ . '/post-id', (string) $post_id );
+$empty_id = wp_insert_post(
+    array(
+        'post_title'   => 'Spoiler toc empty fixture',
+        'post_status'  => 'publish',
+        'post_author'  => $install['user_id'],
+        'post_content' => "<h2>[spoiler]ONLY_HIDDEN_HEADING[/spoiler]</h2>\n"
+            . '<details class="wp-block-node-spoiler"><summary>ネタバレ</summary><div class="node-spoiler-block__content"><h2>NESTED_HIDDEN_HEADING</h2></div></details>',
+    ),
+    true
+);
+if ( ! is_int( $empty_id ) || $empty_id <= 0 ) {
+    throw new RuntimeException( 'Could not create the empty TOC fixture post.' );
+}
+file_put_contents( __DIR__ . '/empty-id', (string) $empty_id );
 PHP
 
 php "$work/bootstrap.php"
 test -s "$work/post-id"
 export SPOILER_TEST_URL="http://$address/?p=$(cat "$work/post-id")"
+export SPOILER_EMPTY_TOC_URL="http://$address/?p=$(cat "$work/empty-id")"
 php -S "$address" -t "$site" > "$work/server.log" 2>&1 &
 server=$!
 
@@ -103,6 +118,6 @@ if [[ "$ready" != true ]]; then
 fi
 
 node --test --test-reporter=tap scripts/spoiler-browser.test.mjs | tee "$work/results.tap"
-grep -qx '# pass 4' "$work/results.tap"
+grep -qx '# pass 6' "$work/results.tap"
 grep -qx '# fail 0' "$work/results.tap"
 grep -qx '# skipped 0' "$work/results.tap"

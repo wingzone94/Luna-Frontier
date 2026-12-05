@@ -136,3 +136,62 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
         });
     }
 }
+
+const emptyTocUrl = new URL(process.env.SPOILER_EMPTY_TOC_URL);
+for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
+    test(engine + ' mobile floating toc matches the public heading and hides when none remain', async () => {
+        const browser = await browserType.launch();
+        try {
+            const page = await browser.newPage({
+                viewport: { width: 390, height: 844 },
+                hasTouch: true,
+                reducedMotion: 'reduce'
+            });
+            page.setDefaultTimeout(7000);
+            await page.route('**/*', route => {
+                const requestUrl = new URL(route.request().url());
+                return requestUrl.origin === url.origin ? route.continue() : route.abort();
+            });
+            await page.goto(emptyTocUrl.href, { waitUntil: 'load' });
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            const hiddenTrigger = page.locator('#m3-toc-trigger');
+            if (await hiddenTrigger.count()) {
+                await page.waitForFunction(() => {
+                    const button = document.getElementById('m3-toc-trigger');
+                    if (!button) return true;
+                    const style = getComputedStyle(button);
+                    return style.display === 'none' || style.visibility === 'hidden' || button.getBoundingClientRect().width === 0;
+                });
+            }
+            assert.equal(await page.locator('a.lf-toc__link').count(), 0);
+
+            await page.goto(url.href, { waitUntil: 'load' });
+            await page.waitForFunction(() => {
+                const card = document.querySelector('.m3-article__header-card, .lf-article-header');
+                if (!card) return false;
+                const past = card.getBoundingClientRect().bottom + window.scrollY + 120;
+                window.scrollTo(0, past);
+                const button = document.getElementById('m3-toc-trigger');
+                if (!button) return false;
+                const style = getComputedStyle(button);
+                const rect = button.getBoundingClientRect();
+                return style.display !== 'none' && style.visibility === 'visible' && rect.width >= 48 && rect.height >= 48;
+            });
+            await page.locator('#m3-toc-trigger').click();
+            const floating = page.locator('#m3-sticky-toc');
+            await floating.waitFor({ state: 'visible' });
+            const floatingLinks = floating.locator('a.m3-toc-link');
+            const standardLinks = page.locator('ol.lf-toc').first().locator('a.lf-toc__link');
+            assert.deepEqual(await floatingLinks.allTextContents(), await standardLinks.allTextContents());
+            assert.deepEqual(await floatingLinks.evaluateAll(links => links.map(link => link.getAttribute('href'))), await standardLinks.evaluateAll(links => links.map(link => link.getAttribute('href'))));
+            assert.equal(await floating.getByText('SPOILER_HEADING_TEST', { exact: true }).count(), 0);
+            await floating.getByRole('link', { name: 'Public B', exact: true }).click();
+            await page.waitForFunction(() => location.hash === '#public-b');
+            const current = page.locator('#m3-toc-container a[aria-current="location"]');
+            assert.equal(await current.getAttribute('href'), '#public-b');
+            assert.equal(await page.locator('h2#public-b').evaluate(heading => heading.id), 'public-b');
+        } finally {
+            await browser.close();
+        }
+    });
+}

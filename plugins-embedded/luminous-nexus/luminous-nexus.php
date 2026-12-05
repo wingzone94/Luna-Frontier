@@ -17,16 +17,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * テーマ同梱版が先に読み込まれていても、単体版の通常有効化を致命的エラーにしない。
+ * アセット URL は同梱ディレクトリの有無ではなく、このリクエストで実際に読み込んだファイルを基準にする。
+ */
+if ( defined( 'LUMINOUS_NEXUS_VERSION' ) ) {
+	return;
+}
+
 define( 'LUMINOUS_NEXUS_VERSION', '1.4.0' );
 define( 'LUMINOUS_NEXUS_DIR', plugin_dir_path( __FILE__ ) );
 
-$luminous_nexus_embedded_dir = get_template_directory() . '/plugins-embedded/luminous-nexus/';
+$luminous_nexus_embedded_dir  = get_template_directory() . '/plugins-embedded/luminous-nexus/';
+$luminous_nexus_embedded_real = is_dir( $luminous_nexus_embedded_dir ) ? realpath( $luminous_nexus_embedded_dir ) : false;
+$luminous_nexus_loaded_real   = realpath( __DIR__ );
 define(
 	'LUMINOUS_NEXUS_URL',
-	is_dir( $luminous_nexus_embedded_dir )
+	is_string( $luminous_nexus_loaded_real ) && is_string( $luminous_nexus_embedded_real ) && $luminous_nexus_loaded_real === $luminous_nexus_embedded_real
 		? get_template_directory_uri() . '/plugins-embedded/luminous-nexus/'
-		: content_url( '/plugins/luminous-nexus/' )
+		: plugin_dir_url( __FILE__ )
 );
+unset( $luminous_nexus_embedded_dir, $luminous_nexus_embedded_real, $luminous_nexus_loaded_real );
+
+if ( ! class_exists( 'Luminous_Nexus', false ) ) :
 
 /**
  * プラグイン初期化
@@ -102,10 +115,17 @@ final class Luminous_Nexus {
 	}
 }
 
+endif;
+
+if ( ! function_exists( 'luminous_nexus_init' ) ) :
+
 /**
  * プラグイン起動
  */
 function luminous_nexus_init(): void {
 	Luminous_Nexus::instance();
 }
+
+endif;
+
 add_action( 'plugins_loaded', 'luminous_nexus_init' );

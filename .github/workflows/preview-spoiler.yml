@@ -8,6 +8,11 @@ on:
     paths:
       - '.github/workflows/preview-spoiler.yml'
       - 'inc/toc-engine.php'
+      - 'inc/luna/reading-aside.php'
+      - 'template-parts/single/toc.php'
+      - 'template-parts/components/floating-actions.php'
+      - 'src/scripts/expressive-toc.js'
+      - 'src/scripts/hero-toc.js'
       - 'plugins-embedded/luminous-interactivity/**'
       - 'production_plugins/luminous-interactivity.zip'
       - 'scripts/run-spoiler-browser.sh'
@@ -75,7 +80,7 @@ jobs:
         run: |
           unzip -q production_plugins/luminous-interactivity.zip -d "$RUNNER_TEMP/spoiler-release"
           diff -qr plugins-embedded/luminous-interactivity "$RUNNER_TEMP/spoiler-release/luminous-interactivity"
-      - name: Run all four spoiler acceptance tests
+      - name: Run spoiler acceptance tests
         env:
           SPOILER_DB_HOST: 127.0.0.1:3306
           SPOILER_DB_NAME: wordpress_spoiler
