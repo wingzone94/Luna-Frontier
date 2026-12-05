@@ -56,7 +56,51 @@ function node_create_toc_heading_id( $text, array &$used_ids ) {
     return $id;
 }
 
-function node_get_article_toc_items( $post_id = null ) {
+/**
+ * Mark headings inside a spoiler on a temporary copy used only for TOC indexing.
+ * Track all details elements so an unrelated nested disclosure cannot end a
+ * surrounding spoiler early. The markers never appear in the published HTML.
+ */
+function node_mark_toc_spoiler_headings( string $html ): string {
+    if ( ! str_contains( $html, 'wp-block-node-spoiler' ) ) {
+        return $html;
+    }
+
+    $tags = new WP_HTML_Tag_Processor( $html );
+    $details = array();
+    $spoiler_depth = 0;
+
+    while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+        $tag = $tags->get_tag();
+        if ( 'DETAILS' === $tag ) {
+            if ( $tags->is_tag_closer() ) {
+                if ( array_pop( $details ) ) {
+                    $spoiler_depth--;
+                }
+            } else {
+                $is_spoiler = $tags->has_class( 'wp-block-node-spoiler' );
+                $details[] = $is_spoiler;
+                if ( $is_spoiler ) {
+                    $spoiler_depth++;
+                }
+            }
+        } elseif ( $spoiler_depth > 0 && ! $tags->is_tag_closer() && preg_match( '/^H[1-6]$/', $tag ) ) {
+            $tags->set_attribute( 'data-node-toc-spoiler', '1' );
+        }
+    }
+
+    return $tags->get_updated_html();
+}
+
+function node_heading_has_inline_spoiler( string $html ): bool {
+    if ( ! str_contains( $html, 'node-spoiler-inline' ) ) {
+        return false;
+    }
+    $tags = new WP_HTML_Tag_Processor( $html );
+    return $tags->next_tag( array( 'tag_name' => 'SPAN', 'class_name' => 'node-spoiler-inline' ) );
+}
+
+function node_get_article_heading_index( $post_id = null ) {
     $post_id = $post_id ? (int) $post_id : (int) get_the_ID();
     if ( ! $post_id ) {
         return array();
@@ -79,7 +123,7 @@ function node_get_article_toc_items( $post_id = null ) {
     $pattern  = '/<(h[1-6])\b([^>]*)>(.*?)<\/\1>/is';
 
     foreach ( $pages as $page_index => $page_content ) {
-        if ( ! preg_match_all( $pattern, $page_content, $matches, PREG_SET_ORDER ) ) {
+        if ( ! preg_match_all( $pattern, node_mark_toc_spoiler_headings( $page_content ), $matches, PREG_SET_ORDER ) ) {
             continue;
         }
 
@@ -89,8 +133,10 @@ function node_get_article_toc_items( $post_id = null ) {
                 continue;
             }
 
+            $is_spoiler  = str_contains( $match[2], ' data-node-toc-spoiler="1"' ) || node_heading_has_inline_spoiler( $match[3] );
             $existing_id = node_extract_heading_id_from_attr( $match[2] );
-            $id          = $existing_id ? $existing_id : node_create_toc_heading_id( $text, $used_ids );
+            // Keep the heading's place in the private index without generating a fragment from spoiler text.
+            $id          = $existing_id ? $existing_id : node_create_toc_heading_id( $is_spoiler ? 'spoiler-heading' : $text, $used_ids );
 
             if ( $existing_id && ! in_array( $existing_id, $used_ids, true ) ) {
                 $used_ids[] = $existing_id;
@@ -99,8 +145,9 @@ function node_get_article_toc_items( $post_id = null ) {
             $items[] = array(
                 'id'    => $id,
                 'level' => strtolower( $match[1] ),
-                'text'  => $text,
+                'text'  => $is_spoiler ? '' : $text,
                 'page'  => $page_index + 1,
+                'spoiler' => $is_spoiler,
             );
         }
     }
@@ -108,6 +155,18 @@ function node_get_article_toc_items( $post_id = null ) {
     $cache[ $post_id ] = $items;
 
     return $cache[ $post_id ];
+}
+
+function node_get_article_toc_items( $post_id = null ) {
+    $items = array();
+    foreach ( node_get_article_heading_index( $post_id ) as $item ) {
+        if ( $item['spoiler'] ) {
+            continue;
+        }
+        unset( $item['spoiler'] );
+        $items[] = $item;
+    }
+    return $items;
 }
 
 function node_get_multipage_url( $page_number, $post_id = null ) {
@@ -154,7 +213,7 @@ function node_add_heading_ids( $content ) {
         return $content;
     }
 
-    $toc_items    = node_get_article_toc_items( get_the_ID() );
+    $toc_items    = node_get_article_heading_index( get_the_ID() );
     $current_page = node_get_current_multipage_number();
     $page_items   = array_values(
         array_filter(

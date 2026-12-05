@@ -1,0 +1,16 @@
+.editor-styles-wrapper .node-spoiler-inline {
+	background: var(--md-sys-color-surface-variant, #eee);
+	color: var(--md-sys-color-on-surface, #222);
+	border-bottom: 2px dotted currentColor;
+}
+
+.editor-styles-wrapper .wp-block-node-spoiler {
+	border: 1px solid var(--md-sys-color-outline, #777);
+	border-radius: 8px;
+	padding: 1em;
+}
+
+.editor-styles-wrapper .node-spoiler-block__caption {
+	margin: 0 0 .5em;
+	font-weight: 600;
+}

@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "node/spoiler",
+	"title": "ネタバレ",
+	"description": "本文や画像を開閉できるネタバレ枠にまとめます。",
+	"category": "design",
+	"icon": "hidden",
+	"textdomain": "luminous-interactivity",
+	"attributes": {
+		"mode": {
+			"type": "string",
+			"enum": [ "blackout", "blur" ],
+			"default": "blackout"
+		}
+	},
+	"supports": { "html": false },
+	"editorScript": "luminous-spoiler-editor",
+	"editorStyle": "luminous-spoiler-editor"
+}
