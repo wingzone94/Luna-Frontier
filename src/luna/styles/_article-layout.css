@@ -247,9 +247,36 @@ body.lf-theme.single-post :is(.m3-article, .lf-comments-layout) {
 }
 
 /* Keep exactly the width of the original reading track when the aside is absent. */
-body.lf-theme.single-post .m3-article:not(:has(> .lf-reading-aside)),
-body.lf-theme.single-post .m3-article:not(:has(> .lf-reading-aside)) ~ .lf-comments-layout {
+body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)),
+body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)) ~ .lf-comments-layout {
 	--lf-reading-columns: minmax(0, calc(100% - var(--lf-reading-aside-width) - var(--lf-column-gap)));
+}
+
+/* The native warning encloses the same body and reading aside as a single unit. */
+.luminous-article-spoiler__content {
+	display: flex;
+	flex-direction: column;
+}
+
+.luminous-article-spoiler__content > .lf-reading-aside {
+	order: 1;
+}
+
+@media (min-width: 1024px) {
+	.luminous-article-spoiler__content:has(> .lf-reading-aside) {
+		display: grid;
+		grid-template-columns: var(--lf-reading-columns);
+		gap: var(--lf-space-s) var(--lf-column-gap);
+	}
+	.luminous-article-spoiler__content > * {
+		grid-column: 1;
+		min-inline-size: 0;
+	}
+	.luminous-article-spoiler__content > .lf-reading-aside {
+		grid-column: 2;
+		grid-row: 1 / span 4;
+		margin-block: 0;
+	}
 }
 
 /* ---------------------------------------------------------------------

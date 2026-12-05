@@ -4,6 +4,9 @@ export function initExpressiveFloatingTOC() {
     if (!isSinglePostView()) return;
 
     const root = document.documentElement;
+    const spoiler = document.querySelector('details.luminous-article-spoiler');
+    const ageGate = document.querySelector('details.luminous-article-age');
+    const isGated = () => spoiler && (!spoiler.open || (ageGate && !ageGate.open));
     const headingSelector = 'h1, h2, h3, h4, h5, h6';
     const normalizeText = (value) => value.replace(/\s+/g, ' ').trim();
     const slugify = (value) => {
@@ -207,7 +210,7 @@ export function initExpressiveFloatingTOC() {
         if (now - lastToggleAt < 180) return;
         lastToggleAt = now;
         const { tocPanel } = getRefs();
-        setPanelOpen(!(tocPanel?.classList.contains('is-active')));
+        if (!isGated()) setPanelOpen(!(tocPanel?.classList.contains('is-active')));
     };
 
     const bindTriggerFallback = (trigger) => {
@@ -233,13 +236,13 @@ export function initExpressiveFloatingTOC() {
 
         if (!article) return;
 
-        headings = Array.from(article.querySelectorAll(headingSelector)).filter((heading) => {
-            if (heading.closest('#m3-sticky-toc, #m3-inline-toc, #comments, #comments-section, .m3-post-comment-toc')) {
+        headings = isGated() ? [] : Array.from(article.querySelectorAll(headingSelector)).filter((heading) => {
+            if (heading.closest('.wp-block-node-spoiler, #m3-sticky-toc, #m3-inline-toc, #comments, #comments-section, .m3-post-comment-toc')) {
                 return false;
             }
             return Boolean(normalizeText(heading.textContent || ''));
         });
-        const articleTocItems = getArticleTocItems();
+        const articleTocItems = isGated() ? [] : getArticleTocItems();
         const currentArticleTocItems = articleTocItems.filter((item) => item.current);
 
         if (!headings.length && !articleTocItems.length) {
@@ -248,6 +251,15 @@ export function initExpressiveFloatingTOC() {
                 tocTrigger
             } = getRefs();
 
+            if (isGated()) {
+                if (tocPanel?.classList.contains('is-active')) setPanelOpen(false);
+                const container = getRefs().tocContainer;
+                if (container?.childNodes.length) {
+                    container.replaceChildren();
+                    delete container.dataset.m3Signature;
+                    delete container.dataset.m3State;
+                }
+            }
             // 見出しが無いページでは追従目次を一切表示しない（FAB・パネルとも非表示）
             tocPanel?.classList.remove('is-active');
             document.body.classList.remove('is-active-toc');
@@ -395,6 +407,8 @@ export function initExpressiveFloatingTOC() {
 
     if (!root.dataset.m3TocBound) {
         root.dataset.m3TocBound = 'true';
+        spoiler?.addEventListener('toggle', () => window.__m3RefreshFloatingTOC?.());
+        ageGate?.addEventListener('toggle', () => window.__m3RefreshFloatingTOC?.());
 
         const scheduleRender = () => {
             window.clearTimeout(window.__m3TocRenderTimer);
