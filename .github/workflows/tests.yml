@@ -49,7 +49,7 @@ jobs:
           php-version: '8.2'
           extensions: mysqli, zip, mbstring, dom, libxml, json
           coverage: none
-          tools: composer:v2
+          tools: composer:v2, wp-cli
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -142,6 +142,40 @@ jobs:
           NODE_TEST_DB_PASSWORD: root
           NODE_TEST_WP_CORE_DIR: /tmp/wp-core
         run: vendor/bin/phpunit
+
+      - name: Test article warnings on published WordPress posts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql -h 127.0.0.1 -u root -proot -e 'CREATE DATABASE article_spoiler_ui'
+          wp=(wp --path=/tmp/wp-core)
+          "${wp[@]}" config create --dbname=article_spoiler_ui --dbuser=root --dbpass=root --dbhost=127.0.0.1:3306
+          base=http://127.0.0.1:18483
+          "${wp[@]}" core install --url="$base" --title="Warning tests" --admin_user=fixture --admin_password="$(openssl rand -hex 16)" --admin_email=fixture@example.test --skip-email
+          # WP-CLI may infer a subdirectory from the absolute --path.
+          "${wp[@]}" option update home "$base"
+          "${wp[@]}" option update siteurl "$base"
+          unzip -q luna.zip -d /tmp/wp-core/wp-content/themes
+          "${wp[@]}" theme activate luna-frontier
+          "${wp[@]}" option update permalink_structure ''
+          for fixture in first second combined; do
+            id=$("${wp[@]}" post create --post_type=post --post_status=publish --post_title="$fixture" --post_content='<h2 id="plot">Plot</h2><p><a href="#plot">Inside</a></p>' --porcelain)
+            "${wp[@]}" post meta update "$id" _luminous_article_spoiler 1
+            if [[ "$fixture" == first ]]; then
+              export ARTICLE_SPOILER_TEST_URL="$base/?p=$id"
+            elif [[ "$fixture" == second ]]; then
+              export ARTICLE_SPOILER_SECOND_URL="$base/?p=$id"
+            else
+              "${wp[@]}" post meta update "$id" _node_is_cero_z 1
+              export ARTICLE_SPOILER_COMBINED_URL="$base/?p=$id"
+            fi
+          done
+          php -S 127.0.0.1:18483 -t /tmp/wp-core > /tmp/article-spoiler-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --retry 10 --retry-connrefused -fsS "$ARTICLE_SPOILER_TEST_URL" -o /dev/null
+          bun x playwright install --with-deps chromium webkit
+          node --test scripts/article-spoiler-browser.test.mjs
 
       - name: Run PHP regression scripts
         env:

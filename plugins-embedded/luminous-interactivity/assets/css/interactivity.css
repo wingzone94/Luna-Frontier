@@ -50,3 +50,53 @@
     gap: 8px;
     margin-top: 24px;
 }
+
+/* Native summary handles Enter, Space and touch before scripts load. */
+.luminous-article-spoiler,
+.luminous-article-age {
+    min-inline-size: 0;
+    margin-block: var(--lf-space-m, 1rem);
+}
+
+.luminous-article-spoiler > summary,
+.luminous-article-age > summary {
+    box-sizing: border-box;
+    display: grid;
+    gap: .5rem;
+    max-inline-size: 100%;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--lf-rule, currentColor);
+    border-radius: 12px;
+    background: var(--md-sys-color-surface-container, Canvas);
+    color: var(--md-sys-color-on-surface, CanvasText);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.luminous-article-spoiler > summary::-webkit-details-marker,
+.luminous-article-age > summary::-webkit-details-marker {
+    display: none;
+}
+
+.luminous-article-spoiler > summary:focus-visible,
+.luminous-article-age > summary:focus-visible,
+.luminous-article-spoiler__content:focus-visible {
+    outline: 3px solid var(--md-sys-color-primary, Highlight);
+    outline-offset: 2px;
+}
+
+.luminous-article-spoiler__note {
+    line-height: 1.6;
+}
+
+.luminous-article-spoiler__read,
+.luminous-article-spoiler__close {
+    justify-self: start;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.luminous-article-spoiler__content {
+    padding-block-start: var(--lf-space-m, 1rem);
+}

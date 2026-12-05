@@ -12,11 +12,13 @@ get_header();
     while (have_posts()) : the_post();
         $current_multipage = max( 1, (int) get_query_var( 'page' ) );
         $is_primary_page   = ( 1 === $current_multipage );
+        $article_spoiler   = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( get_the_ID() );
+        $age_gate          = $article_spoiler && luminous_requires_age_gate( get_the_ID() );
     ?>
 
         <article id="post-<?php the_ID(); ?>" <?php post_class('m3-article'); ?> data-m3-multipage="<?php echo esc_attr( (string) $current_multipage ); ?>">
             <?php node_print_the_header(); ?>
-            <?php get_template_part( 'template-parts/single/hero' ); ?>
+            <?php get_template_part( 'template-parts/single/hero', null, array( 'article_spoiler' => $article_spoiler ) ); ?>
             <?php
             if ( function_exists( 'node_library_render_cero_warning' ) ) {
                 node_library_render_cero_warning( get_the_ID() );
@@ -24,12 +26,16 @@ get_header();
             ?>
 
             <?php
+            if ( $article_spoiler ) {
+                luminous_article_spoiler_start( get_the_ID(), $age_gate );
+            }
             $ai_summary = get_post_meta( get_the_ID(), '_node_ai_summary', true );
             $tone_color = get_post_meta( get_the_ID(), '_node_ai_tone_color', true );
             $keywords   = get_post_meta( get_the_ID(), '_node_ai_keywords', true );
             $ai_args    = array(
                 'summary'    => $ai_summary,
                 'mode'       => 'single',
+                'article_spoiler' => $article_spoiler,
                 'tone_color' => $tone_color,
                 'keywords'   => is_array( $keywords ) ? $keywords : array(),
             );
@@ -51,6 +57,7 @@ get_header();
 
             <?php get_template_part( 'template-parts/single/pagination' ); ?>
 
+            <?php if ( $article_spoiler ) : ?></div><?php endif; ?>
             <?php get_template_part( 'template-parts/single/footer' ); ?>
             <?php node_print_the_footer(); ?>
 

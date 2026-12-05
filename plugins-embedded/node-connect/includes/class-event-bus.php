@@ -188,6 +188,24 @@ final class Node_Connect_Event_Bus {
 	}
 
 	/**
+	 * 記事警告が有効なら、自動生成の代わりに使う公開用テキストを返す。
+	 * 別配布の Luna Connect でも、Interactivity の読込順に依存しない。
+	 * 警告のない記事は null。手動抜粋は公開用として編集者が入力する。
+	 */
+	public static function get_spoiler_safe_summary( WP_Post $post ): ?string {
+		if ( 'post' !== $post->post_type || '1' !== (string) get_post_meta( $post->ID, '_luminous_article_spoiler', true ) ) {
+			return null;
+		}
+
+		$excerpt = trim( wp_strip_all_tags( $post->post_excerpt ) );
+		if ( '' !== $excerpt ) {
+			return $excerpt;
+		}
+
+		return __( 'この記事にはネタバレが含まれます。', 'node-connect' );
+	}
+
+	/**
 	 * 投稿イベント共通のペイロードを組み立てる。
 	 * 送信は非同期のため、削除等で後から取れなくなる情報も発火時点で確定させる。
 	 *
@@ -211,7 +229,10 @@ final class Node_Connect_Event_Bus {
 			$series_color = (string) ( node_series_get_color( $post->ID ) ?? '' );
 		}
 
-		$excerpt = has_excerpt( $post ) ? get_the_excerpt( $post ) : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 60, '…' );
+		$excerpt = self::get_spoiler_safe_summary( $post );
+		if ( null === $excerpt ) {
+			$excerpt = has_excerpt( $post ) ? get_the_excerpt( $post ) : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 60, '…' );
+		}
 
 		return [
 			'post_id'        => $post->ID,
