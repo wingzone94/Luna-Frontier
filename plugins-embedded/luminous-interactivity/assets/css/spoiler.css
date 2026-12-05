@@ -1,0 +1,116 @@
+/* The native checkbox remains available to keyboard and screen-reader users. */
+.node-spoiler-toggle {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+	overflow: hidden;
+}
+
+.node-spoiler-label,
+.wp-block-node-spoiler > summary {
+	color: inherit;
+	cursor: pointer;
+	border-radius: 4px;
+}
+
+.node-spoiler-label {
+	padding: .05em .35em;
+	background: var(--md-sys-color-surface-variant, #e6e1e5);
+	color: var(--md-sys-color-on-surface-variant, #49454f);
+}
+
+.node-spoiler-toggle:not(:checked) + .node-spoiler-label > .node-spoiler-hide,
+.node-spoiler-toggle:checked + .node-spoiler-label > .node-spoiler-show {
+	display: none;
+}
+
+.node-spoiler-label::before {
+	content: '▸ ';
+}
+
+.node-spoiler-toggle:checked + .node-spoiler-label::before {
+	content: '▾ ';
+}
+
+.node-spoiler-toggle:focus-visible + .node-spoiler-label,
+.wp-block-node-spoiler > summary:focus-visible {
+	outline: 2px solid var(--md-sys-color-primary, currentColor);
+	outline-offset: 3px;
+}
+
+.node-spoiler-toggle:not(:checked) + .node-spoiler-label + .node-spoiler__content {
+	display: none;
+}
+
+/* Legacy shortcodes keep their content-width blurred mask. */
+.node-spoiler {
+	display: inline-grid;
+	max-inline-size: 100%;
+	vertical-align: baseline;
+}
+
+.node-spoiler > .node-spoiler-label,
+.node-spoiler > .node-spoiler__content {
+	grid-area: 1 / 1;
+}
+
+.node-spoiler > .node-spoiler-toggle:not(:checked) + .node-spoiler-label {
+	filter: blur(8px);
+	font-size: 0;
+	min-inline-size: 1rem;
+}
+
+.node-spoiler > .node-spoiler-toggle:not(:checked) + .node-spoiler-label + .node-spoiler__content {
+	display: inline;
+	visibility: hidden;
+	pointer-events: none;
+	padding: 2px 4px;
+}
+
+.node-spoiler > .node-spoiler-toggle:not(:checked) + .node-spoiler-label + .node-spoiler__content * {
+	visibility: hidden;
+}
+
+.node-spoiler > .node-spoiler-toggle:focus-visible + .node-spoiler-label {
+	filter: none;
+}
+
+.node-spoiler > .node-spoiler-toggle:checked + .node-spoiler-label {
+	grid-area: 1 / 2;
+	margin-inline-start: .25em;
+	font-size: .8em;
+}
+
+.wp-block-node-spoiler {
+	margin-block: 1em;
+}
+
+.wp-block-node-spoiler:not([open]) > .node-spoiler-block__content {
+	display: none;
+}
+
+.wp-block-node-spoiler > summary {
+	padding: .65em .85em;
+	border: 1px solid var(--md-sys-color-outline, #777);
+}
+
+.wp-block-node-spoiler:not([open]) > summary::after {
+	content: '';
+	display: inline-block;
+	margin-inline-start: .65em;
+	inline-size: 3em;
+	block-size: .8em;
+	border-radius: 3px;
+	background: currentColor;
+	vertical-align: middle;
+}
+
+.wp-block-node-spoiler.is-style-blur:not([open]) > summary::after {
+	filter: blur(4px);
+}
+
+.node-spoiler-block__content {
+	padding: .5em .85em;
+	overflow-wrap: anywhere;
+}

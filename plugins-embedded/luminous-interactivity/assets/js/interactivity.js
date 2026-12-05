@@ -1,30 +1,26 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. スポイラー機能
-    const spoilers = document.querySelectorAll('.node-spoiler');
-    spoilers.forEach(spoiler => {
-        const content = spoiler.querySelector('.node-spoiler__content');
-        if (!spoiler.classList.contains('is-revealed')) {
-            spoiler.setAttribute('aria-label', 'ネタバレを表示（クリックまたはEnterで展開）');
-            if (content) {
-                content.setAttribute('aria-hidden', 'true');
-            }
-        }
-        spoiler.addEventListener('click', () => {
-            spoiler.classList.add('is-revealed');
-            spoiler.setAttribute('aria-expanded', 'true');
-            spoiler.removeAttribute('aria-label');
-            if (content) {
-                content.removeAttribute('aria-hidden');
-            }
+    const toggles = document.querySelectorAll('input.node-spoiler-toggle');
+    toggles.forEach((toggle) => {
+        const update = () => toggle.setAttribute('aria-expanded', String(toggle.checked));
+        update();
+        toggle.addEventListener('change', () => {
+            update();
+            if (!toggle.checked) toggle.focus({ preventScroll: true });
         });
-        spoiler.setAttribute('tabindex', '0');
-        spoiler.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                spoiler.click();
+        toggle.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (!event.repeat) toggle.click();
             }
         });
     });
+
+    document.addEventListener('click', (event) => {
+        const summary = event.target.closest?.('.wp-block-node-spoiler > summary');
+        if (summary && summary.parentElement.open) {
+            summary.focus({ preventScroll: true });
+        }
+    }, true);
 
     // 2. CERO Z 警告ダイアログ
     const ceroDialog = document.getElementById('cero-z-dialog');
