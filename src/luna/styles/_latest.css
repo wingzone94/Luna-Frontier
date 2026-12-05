@@ -339,9 +339,9 @@ body.lf-theme .m3-card--no-image .m3-card__content {
 	padding-block-start: var(--lf-space-xs);
 }
 
-/* フッター: カード下端に固定し、細い罫で区切る。 */
+/* フッター: 下端に固定し、細い罫で区切る。 */
 body.lf-theme .m3-card__footer {
-	margin-block-start: auto;
+	margin-block-start: 0;
 	padding: var(--lf-space-2xs) var(--lf-space-s);
 	border-block-start: 1px solid var(--lf-rule);
 	display: flex;
