@@ -102,6 +102,7 @@ require_once NODE_THEME_DIR . '/inc/print.php';
 require_once NODE_THEME_DIR . '/inc/native-app.php';
 require_once NODE_THEME_DIR . '/inc/hero-slider.php';
 require_once NODE_THEME_DIR . '/inc/icon-font.php';
+require_once NODE_THEME_DIR . '/inc/command-block.php';
 require_once NODE_THEME_DIR . '/inc/performance.php';
 
 /**

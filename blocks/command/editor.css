@@ -1,0 +1,4 @@
+.lf-command-editor__body textarea {
+	font-family: var(--lf-command-editor-font, monospace);
+	font-variant-ligatures: none;
+}

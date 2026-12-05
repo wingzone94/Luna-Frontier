@@ -1,0 +1,36 @@
+{
+	"apiVersion": 3,
+	"name": "luna-frontier/command",
+	"title": "コマンド",
+	"category": "text",
+	"icon": "editor-code",
+	"description": "実行環境とコマンド本文を表示します。",
+	"textdomain": "node",
+	"attributes": {
+		"environment": {
+			"type": "string",
+			"enum": ["Minecraft", "CMD", "PowerShell", "macOS", "Linux", "other"],
+			"default": "Minecraft"
+		},
+		"command": {
+			"type": "string",
+			"source": "text",
+			"selector": ".lf-command__text",
+			"default": ""
+		},
+		"description": {
+			"type": "string",
+			"source": "text",
+			"selector": ".lf-command__description",
+			"default": ""
+		}
+	},
+	"supports": {
+		"html": false
+	},
+	"editorScript": "luna-frontier-command-editor",
+	"editorStyle": "luna-frontier-command-editor",
+	"viewScript": "luna-frontier-command-view",
+	"viewStyle": "luna-frontier-command-view",
+	"render": "file:./render.php"
+}

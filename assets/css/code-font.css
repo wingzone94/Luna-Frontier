@@ -21,7 +21,8 @@ samp,
 pre,
 .wp-block-code,
 .wp-block-preformatted,
-.wp-block-verse {
+.wp-block-verse,
+.lf-command__manual {
     font-family: "JetBrains Mono", "M PLUS 1 Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
     font-variant-ligatures: none;
     font-feature-settings: "liga" 0, "calt" 0;
