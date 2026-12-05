@@ -3,26 +3,6 @@
     display: none;
 }
 
-/* スポイラー（目隠し）スタイル */
-.node-spoiler {
-    background-color: var(--md-sys-color-surface-variant);
-    color: transparent;
-    filter: blur(8px);
-    cursor: pointer;
-    transition: filter 0.3s ease, color 0.3s ease;
-    user-select: none;
-    border-radius: 4px;
-    padding: 2px 4px;
-}
-
-.node-spoiler.is-revealed {
-    color: inherit;
-    filter: none;
-    background-color: transparent;
-    cursor: default;
-    user-select: text;
-}
-
 /* CERO Z ダイアログ (Material 3 風) */
 .node-dialog {
     border: none;
