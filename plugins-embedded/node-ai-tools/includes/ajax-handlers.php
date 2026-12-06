@@ -175,7 +175,11 @@ if ( ! function_exists( 'node_ai_ajax_generate_summary' ) ) {
             wp_send_json_error( array( 'message' => 'この記事を編集する権限がありません。' ) );
         }
 
-        $content = strip_shortcodes(strip_tags($post->post_content));
+        $raw_content = (string) $post->post_content;
+        if ( function_exists( 'luna_frontier_strip_spoiler_blocks_from_raw' ) ) {
+            $raw_content = luna_frontier_strip_spoiler_blocks_from_raw( $raw_content );
+        }
+        $content = strip_shortcodes(strip_tags($raw_content));
         if (empty(trim($content))) {
             wp_send_json_error(['message' => '記事本文が空です。']);
         }

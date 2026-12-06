@@ -218,6 +218,11 @@ function luminous_auto_image_lightbox_link( $content ) {
     // まだリンクされていない画像をラップ
     $img_pattern = '/<img[^>]+src=["\']([^"\']+)["\'][^>]*>/i';
     $content = preg_replace_callback($img_pattern, function($matches) {
+        // スワイプギャラリーおよび画像スポイラー内の画像は自動 Lightbox 対象外とする
+        if ( false !== stripos( $matches[0], 'data-lf-no-lightbox' ) || false !== stripos( $matches[0], 'data-no-lightbox' ) ) {
+            return $matches[0];
+        }
+
         if ( ! luminous_should_auto_lightbox_image( html_entity_decode( $matches[1], ENT_QUOTES, get_bloginfo( 'charset' ) ) ) ) {
             return $matches[0];
         }
