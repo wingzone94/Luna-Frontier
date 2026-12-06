@@ -12,7 +12,7 @@
 	function Edit({ attributes, setAttributes }) {
 		const { heading, items } = attributes;
 		const atLimit = items.length >= maxItems;
-		const wrapper = blockEditor.useBlockProps();
+		const wrapper = blockEditor.useBlockProps({ className: 'luna-reading-editor' });
 		const [term, setTerm] = useState('');
 		const [matches, setMatches] = useState([]);
 		const [selectedPosts, setSelectedPosts] = useState([]);
@@ -159,6 +159,9 @@
 								onChange: (description) => updateItem(item.id, { description }),
 							}),
 							post?.future && el('div', null,
+								(!item.approval || !item.teaserTitle?.trim()) && el('p', null,
+									__('公開予告を表示するには、公開を許可して公開予告用タイトルを入力してください。', domain)
+								),
 								el(components.ToggleControl, {
 									label: __('この予約投稿の公開予告を許可', domain),
 									checked: !!item.approval,

@@ -206,6 +206,10 @@
 	}
 }
 
+.luna-reading-editor .luna-reading__title-heading > .material-symbols-outlined {
+	display: none;
+}
+
 .luna-reading-editor__matches button {
 	height: auto;
 	max-inline-size: 100%;
