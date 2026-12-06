@@ -2,7 +2,7 @@
 	const { apiFetch, blocks, blockEditor, components, element, i18n, url } = wp;
 	const ServerSideRender = wp.serverSideRender;
 	const { createElement: el, useEffect, useRef, useState } = element;
-	const { Button, Notice, TextControl } = components;
+	const { Button, Notice, SelectControl, TextControl } = components;
 	const { __, sprintf } = i18n;
 	const domain = 'luna-interactive';
 	const name = 'luna-interactive/recommended-reading';
@@ -12,6 +12,10 @@
 	function Edit({ attributes, setAttributes }) {
 		const { heading, items } = attributes;
 		const atLimit = items.length >= maxItems;
+		const positions = items.map((item, index) => ({
+			label: sprintf(__('%d番目', domain), index + 1),
+			value: String(index),
+		}));
 		const wrapper = blockEditor.useBlockProps({ className: 'luna-reading-editor' });
 		const [term, setTerm] = useState('');
 		const [matches, setMatches] = useState([]);
@@ -76,6 +80,17 @@
 			searchInput.current?.focus();
 		}
 
+		function moveItem(id, position) {
+			const next = [...currentItems.current];
+			const from = next.findIndex((item) => item.id === id);
+			const to = Number(position);
+			if (from < 0 || !Number.isInteger(to) || to < 0 || to >= next.length || from === to) return;
+
+			const [item] = next.splice(from, 1);
+			next.splice(to, 0, item);
+			updateItems(next);
+		}
+
 		async function approve(id, image) {
 			setError('');
 			setBusy(true);
@@ -119,12 +134,18 @@
 			),
 			error && el(Notice, { status: 'error', onRemove: () => setError('') }, error),
 			items.length > 0 && el('ol', { className: 'luna-reading-editor__items' },
-				items.map((item) => {
+				items.map((item, index) => {
 					const post = selectedPosts.find(({ id }) => id === item.id);
 					const title = post ? post.title || __('無題', domain) : sprintf(__('記事 #%d', domain), item.id);
 					return el('li', { key: item.id },
 						el('fieldset', null,
 							el('legend', null, title),
+							items.length > 1 && el(SelectControl, {
+								label: __('表示順', domain),
+								value: String(index),
+								options: positions,
+								onChange: (position) => moveItem(item.id, position),
+							}),
 							el(Button, {
 								variant: 'tertiary',
 								isDestructive: true,
