@@ -178,7 +178,11 @@ function node_seo_meta_description() {
                 $pages   = is_string( $content ) ? preg_split( '/<!--\s*nextpage\s*-->/i', $content ) : array();
 
                 if ( isset( $pages[ $current_page - 1 ] ) ) {
-                    $page_desc = strip_shortcodes( $pages[ $current_page - 1 ] );
+                    $raw_page  = $pages[ $current_page - 1 ];
+                    if ( function_exists( 'luna_frontier_strip_spoiler_blocks_from_raw' ) ) {
+                        $raw_page = luna_frontier_strip_spoiler_blocks_from_raw( $raw_page );
+                    }
+                    $page_desc = strip_shortcodes( $raw_page );
                     $page_desc = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $page_desc ) ) );
 
                     if ( '' !== $page_desc ) {

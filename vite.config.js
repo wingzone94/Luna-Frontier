@@ -19,7 +19,9 @@ export default defineConfig({
         style: resolve(__dirname, 'src/styles/style.css'),
         editor: resolve(__dirname, 'src/editor.js'),
         luna: resolve(__dirname, 'src/luna/luna.js'),
+        'luna-swipe-gallery': resolve(__dirname, 'src/luna/swipe-gallery.js'),
         'luna-style': resolve(__dirname, 'src/luna/styles/luna.css'),
+        'luna-swipe-gallery-style': resolve(__dirname, 'src/luna/styles/luna-swipe-gallery.css'),
         'luna-spotlight': resolve(__dirname, 'src/luna/styles/luna-spotlight.css'),
         'luna-archive': resolve(__dirname, 'src/luna/styles/luna-archive.css')
       },
