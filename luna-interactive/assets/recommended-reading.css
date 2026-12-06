@@ -210,6 +210,28 @@
 	display: none;
 }
 
+/* The editor canvas may not load the theme's Material Symbols font. */
+.luna-reading-editor .luna-reading__card [data-icon]::before {
+	content: "";
+	display: block;
+	inline-size: 1em;
+	block-size: 1em;
+	background-color: currentColor;
+	mask: var(--reading-editor-icon) center / contain no-repeat;
+}
+
+.luna-reading-editor [data-icon="article"] {
+	--reading-editor-icon: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m0 2v14h14V5zm2 2h10v2H7zm0 4h10v2H7zm0 4h7v2H7z%27/%3E%3C/svg%3E");
+}
+
+.luna-reading-editor [data-icon="arrow_forward"] {
+	--reading-editor-icon: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z%27/%3E%3C/svg%3E");
+}
+
+.luna-reading-editor [data-icon="schedule"] {
+	--reading-editor-icon: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m1 3h-2v6l4.5 2.7 1-1.7-3.5-2.1z%27/%3E%3C/svg%3E");
+}
+
 .luna-reading-editor__matches button {
 	height: auto;
 	max-inline-size: 100%;

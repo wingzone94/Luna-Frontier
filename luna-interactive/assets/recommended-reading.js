@@ -73,7 +73,6 @@
 			if (selected.length >= maxItems || selected.some(({ id }) => id === post.id)) return;
 			setSelectedPosts((previous) => [...previous, post]);
 			updateItems([...selected, { id: post.id }]);
-			setTerm('');
 			searchInput.current?.focus();
 		}
 
@@ -105,7 +104,9 @@
 				onChange: setTerm,
 			}),
 			el('p', { role: 'status' },
-				atLimit ? sprintf(__('登録上限は%d件です。追加するには登録済みの記事を削除してください。', domain), maxItems) : status
+				sprintf(__('登録済み %1$d / %2$d 件', domain), items.length, maxItems),
+				atLimit && ' ',
+				atLimit ? sprintf(__('登録上限は%d件です。追加するには登録済みの記事を削除してください。', domain), maxItems) : status && ' ' + status
 			),
 			matches.length > 0 && el('ul', { className: 'luna-reading-editor__matches' },
 				matches.map((post) => el('li', { key: post.id },
@@ -139,8 +140,8 @@
 								onChange: (description) => updateItem(item.id, { description }),
 							}),
 							post?.future && el('div', null,
-								(!item.approval || !item.teaserTitle?.trim()) && el('p', null,
-									__('公開予告を表示するには、公開を許可して公開予告用タイトルを入力してください。', domain)
+								!item.approval && el('p', null,
+									__('公開予告を表示するには、この予約投稿の公開予告を許可してください。', domain)
 								),
 								el(components.ToggleControl, {
 									label: __('この予約投稿の公開予告を許可', domain),
@@ -151,8 +152,8 @@
 										: updateItem(item.id, { approval: '', imageId: 0, teaserTitle: '' }),
 								}),
 								item.approval && el(TextControl, {
-									label: __('公開予告用タイトル', domain),
-									help: __('読者に公開するタイトルを入力してください。空欄の場合は表示されません。', domain),
+									label: __('公開予告用タイトル（任意）', domain),
+									help: __('空欄の場合は「公開予定の記事」と表示します。', domain),
 									value: item.teaserTitle || '',
 									onChange: (teaserTitle) => updateItem(item.id, { teaserTitle }),
 								}),
