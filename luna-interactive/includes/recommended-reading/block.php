@@ -118,7 +118,7 @@ function luna_reading_render( array $attributes ): string {
 							<span class="luna-reading__title"><?php echo esc_html( '' !== $card['title'] ? $card['title'] : __( '無題', 'luna-interactive' ) ); ?></span>
 							<?php if ( $card['date'] ) : ?>
 								<span class="luna-reading__schedule">
-									<span class="material-symbols-outlined" data-icon="timer" aria-hidden="true"></span>
+									<span class="material-symbols-outlined" data-icon="schedule" aria-hidden="true"></span>
 									<?php
 									/* translators: %s: scheduled publication date in the site timezone. */
 									echo esc_html( sprintf( __( '%s公開予定', 'luna-interactive' ), $card['date'] ) );
