@@ -40,6 +40,48 @@ class Luna_Spoiler_Leak_Test extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_paginated_description_filters_image_and_text_spoilers_together(): void {
+		$this->content = '<!-- wp:paragraph --><p>PAGE_ONE_VISIBLE</p><!-- /wp:paragraph -->'
+			. '<!--nextpage-->'
+			. '<!-- wp:image {"lunaSpoiler":true} --><figure><img src="https://example.test/secret.png" alt=""><figcaption>IMAGE_SECRET</figcaption></figure><!-- /wp:image -->'
+			. '<!-- wp:luna-frontier/swipe-gallery {"caption":"GALLERY_SECRET"} /-->'
+			. '<!-- wp:node/spoiler --><details class="wp-block-node-spoiler is-style-blackout"><summary>ネタバレ</summary><div class="node-spoiler-block__content"><!-- wp:paragraph --><p>BLOCK_SECRET</p><!-- /wp:paragraph --></div></details><!-- /wp:node/spoiler -->'
+			. '<!-- wp:paragraph --><p>PAGE_TWO_VISIBLE [spoiler]SHORTCODE_SECRET[/spoiler] <span class="node-spoiler-inline">INLINE_SECRET</span></p><!-- /wp:paragraph -->'
+			. '<!-- wp:image --><figure><img src="https://example.test/public.png" alt=""><figcaption>PUBLIC_CAPTION</figcaption></figure><!-- /wp:image -->';
+		$id = $this->publish();
+		$this->go_to( get_permalink( $id ) );
+		set_query_var( 'page', 2 );
+
+		ob_start();
+		node_seo_meta_description();
+		$description = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'PAGE_TWO_VISIBLE', $description );
+		$this->assertStringContainsString( 'PUBLIC_CAPTION', $description );
+		$this->assertStringContainsString( '全2ページ中2ページ目', $description );
+		$this->assertStringNotContainsString( 'PAGE_ONE_VISIBLE', $description );
+		$this->assertStringNotContainsString( 'IMAGE_SECRET', $description );
+		$this->assertStringNotContainsString( 'GALLERY_SECRET', $description );
+		$this->assert_clean( $description, 'combined spoilers in paginated SEO description' );
+
+		$request = new WP_REST_Request( 'GET', '/luminous-core-engine/v1/search/results' );
+		$request->set_param( 's', 'VisibleLead title' );
+		$response = rest_do_request( $request );
+		$this->assertFalse( $response->is_error() );
+		$results = array_column( $response->get_data()['results'] ?? array(), 'excerpt', 'id' );
+		$this->assertArrayHasKey( $id, $results );
+		$this->assertStringContainsString( 'PAGE_TWO_VISIBLE', $results[ $id ] );
+		$this->assertStringContainsString( 'PUBLIC_CAPTION', $results[ $id ] );
+		$this->assertStringNotContainsString( 'IMAGE_SECRET', $results[ $id ] );
+		$this->assertStringNotContainsString( 'GALLERY_SECRET', $results[ $id ] );
+		$this->assert_clean( $results[ $id ], 'combined spoilers in live search' );
+
+		wp_update_post( array( 'ID' => $id, 'post_excerpt' => 'CURATED_EXCERPT' ) );
+		$results = array_column( rest_do_request( $request )->get_data()['results'] ?? array(), 'excerpt', 'id' );
+		$this->assertSame( 'CURATED_EXCERPT', $results[ $id ] );
+
+	}
+
 	public function test_generated_surfaces_omit_concealed_text_until_a_manual_excerpt_is_set(): void {
 		$id   = $this->publish();
 		$post = get_post( $id );

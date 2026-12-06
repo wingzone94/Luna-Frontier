@@ -18,6 +18,7 @@ define( 'LUNA_INTERACTIVE_URL', defined( 'LUNA_INTERACTIVE_EMBEDDED' ) && LUNA_I
  ? get_template_directory_uri() . '/plugins-embedded/luna-interactive/'
  : plugin_dir_url( __FILE__ ) );
 require_once __DIR__ . '/includes/static.php';
+require_once __DIR__ . '/includes/recommended-reading/block.php';
 function luna_interactive_attributes() {
  $result = array();
  foreach (array('title'=>'','caption'=>'','source'=>'','sourceUrl'=>'','chartType'=>'bar','mode'=>'dynamic','fileName'=>'','staticUrl'=>'','xTitle'=>'','yTitle'=>'','xScale'=>'category') as $key=>$value) { $result[$key]=array('type'=>'string','default'=>$value); }

@@ -1,0 +1,201 @@
+.luna-reading {
+	--reading-ink: var(--md-sys-color-on-surface, CanvasText);
+	--reading-tone: var(--md-sys-color-primary-container, ButtonFace);
+	--reading-fill: color-mix(in srgb, var(--reading-tone) 27%, var(--lf-paper, Canvas));
+	--reading-motion: var(--lf-motion-base, 200ms) var(--lf-easing-standard, cubic-bezier(.2, 0, 0, 1));
+	container-type: inline-size;
+	color: var(--reading-ink);
+	margin-block: var(--lf-space-m, 1.5rem);
+}
+
+.luna-reading:first-child,
+.m3-article__body > .m3-inline-toc:first-child + .luna-reading {
+	margin-block-start: 0;
+}
+
+.m3-article__body > .luna-reading {
+	max-inline-size: var(--lf-measure, 100%);
+	margin-inline: 0;
+}
+
+.luna-reading h2.luna-reading__title-heading,
+.m3-article__body .luna-reading h2.luna-reading__title-heading {
+	display: flex;
+	align-items: center;
+	gap: var(--lf-space-2xs, .5rem);
+	margin: 0 0 .75rem;
+	padding: 0;
+	border: 0;
+	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.m3-article__body .luna-reading h2.luna-reading__title-heading::before {
+	content: none;
+}
+
+.luna-reading__title-heading .material-symbols-outlined {
+	font-size: 1.25rem;
+}
+
+.luna-reading .luna-reading__list {
+	display: grid;
+	gap: .625rem;
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+
+.luna-reading .luna-reading__list > li {
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.luna-reading .luna-reading__list .luna-reading__card {
+	--reading-thumb-size: 4rem;
+	display: grid;
+	grid-template-columns: var(--reading-thumb-size) minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--lf-space-s, 1rem);
+	padding: var(--lf-space-s, 1rem);
+	border-radius: var(--md-sys-shape-corner-large, 1rem);
+	background-color: color-mix(in srgb, var(--reading-ink) var(--reading-state, 0%), var(--reading-fill));
+	color: var(--reading-ink);
+	text-decoration: none;
+	transition: background-color var(--reading-motion);
+}
+
+.luna-reading__card--future .luna-reading__text {
+	grid-column: 2 / -1;
+}
+
+.luna-reading__image,
+.luna-reading__arrow {
+	display: grid;
+	place-items: center;
+	color: var(--md-sys-color-on-primary-container, ButtonText);
+}
+
+.luna-reading__image {
+	inline-size: var(--reading-thumb-size);
+	block-size: var(--reading-thumb-size);
+	overflow: hidden;
+	border-radius: var(--md-sys-shape-corner-medium, .75rem);
+	background-color: color-mix(in srgb, var(--reading-tone) 60%, var(--reading-fill));
+}
+
+.luna-reading__image .material-symbols-outlined {
+	font-size: 1.875rem;
+}
+
+.luna-reading .luna-reading__image img {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: var(--reading-thumb-size);
+	margin: 0;
+	border-radius: 0;
+	object-fit: cover;
+}
+
+.luna-reading__text {
+	display: grid;
+	gap: var(--lf-space-3xs, .25rem);
+	overflow-wrap: anywhere;
+}
+
+.luna-reading__title {
+	font-size: var(--md-sys-typescale-title-medium-size, 1rem);
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.luna-reading__description,
+.luna-reading__schedule {
+	color: var(--md-sys-color-on-surface-variant, CanvasText);
+	font-size: var(--md-sys-typescale-body-small-size, .875rem);
+	line-height: 1.5;
+}
+
+.luna-reading__schedule {
+	display: flex;
+	align-items: center;
+	gap: var(--lf-space-3xs, .25rem);
+}
+
+.luna-reading__schedule .material-symbols-outlined {
+	font-size: 1.125rem;
+}
+
+.luna-reading__arrow {
+	inline-size: 2.5rem;
+	block-size: 2.5rem;
+	border-radius: 50%;
+	background-color: color-mix(in srgb, currentColor var(--reading-state, 0%), var(--reading-tone));
+	transition: background-color var(--reading-motion);
+}
+
+.luna-reading__arrow .material-symbols-outlined {
+	font-size: 1.25rem;
+	transition: transform var(--reading-motion);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.luna-reading a.luna-reading__card:hover {
+		--reading-state: var(--lf-state-hover, 8%);
+	}
+
+	.luna-reading__card:hover .luna-reading__arrow .material-symbols-outlined {
+		transform: translateX(4px);
+	}
+}
+
+.luna-reading a.luna-reading__card:focus-visible {
+	--reading-state: var(--lf-state-focus, 10%);
+	outline: 3px solid var(--reading-ink);
+	outline-offset: -3px;
+}
+
+.luna-reading a.luna-reading__card:active {
+	--reading-state: var(--lf-state-pressed, 10%);
+}
+
+@container (max-width: 24rem) {
+	.luna-reading .luna-reading__list .luna-reading__card {
+		--reading-thumb-size: 3.5rem;
+		padding: var(--lf-space-xs, .75rem);
+		gap: .625rem;
+	}
+
+	.luna-reading__arrow {
+		inline-size: 2rem;
+		block-size: 2rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.luna-reading .luna-reading__list .luna-reading__card,
+	.luna-reading__arrow,
+	.luna-reading__arrow .material-symbols-outlined {
+		transition: none;
+	}
+
+	.luna-reading__card:hover .luna-reading__arrow .material-symbols-outlined {
+		transform: none;
+	}
+}
+
+.luna-reading-editor__matches button {
+	height: auto;
+	max-inline-size: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+.luna-reading-editor__items fieldset {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}

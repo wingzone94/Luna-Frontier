@@ -25,6 +25,7 @@ require_once LUNA_FRONTIER_DIR . '/inc/luna/reading-aside.php';
 require_once LUNA_FRONTIER_DIR . '/inc/luna/category-label.php';
 require_once LUNA_FRONTIER_DIR . '/inc/luna/writer-avatar.php';
 require_once LUNA_FRONTIER_DIR . '/inc/luna/home-date-tabs.php';
+require_once LUNA_FRONTIER_DIR . '/inc/luna/swipe-gallery.php';
 
 /**
  * このテーマのバージョン（style.css の Version）。
