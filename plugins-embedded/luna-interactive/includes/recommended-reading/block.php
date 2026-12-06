@@ -85,7 +85,10 @@ function luna_reading_render( array $attributes ): string {
 	ob_start();
 	?>
 	<section class="luna-reading" aria-labelledby="<?php echo esc_attr( $heading_id ); ?>">
-		<h2 class="luna-reading__heading" id="<?php echo esc_attr( $heading_id ); ?>"><?php echo esc_html( $heading ); ?></h2>
+		<h2 class="luna-reading__heading luna-reading__title-heading" id="<?php echo esc_attr( $heading_id ); ?>">
+			<span class="material-symbols-outlined" data-icon="menu_book" aria-hidden="true"></span>
+			<span><?php echo esc_html( $heading ); ?></span>
+		</h2>
 		<ul class="luna-reading__list" role="list">
 			<?php foreach ( $cards as $card ) : ?>
 				<li>
@@ -94,7 +97,7 @@ function luna_reading_render( array $attributes ): string {
 					<?php else : ?>
 						<a class="luna-reading__card" href="<?php echo esc_url( $card['url'] ); ?>">
 					<?php endif; ?>
-						<span class="luna-reading__image lf-post-placeholder-frame" aria-hidden="true">
+						<span class="luna-reading__image" aria-hidden="true">
 							<?php
 							$image = $card['image_id'] ? wp_get_attachment_image(
 								$card['image_id'],
@@ -106,7 +109,7 @@ function luna_reading_render( array $attributes ): string {
 								echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WordPress escapes the image attributes.
 							} else {
 								?>
-								<span class="lf-post-placeholder material-symbols-outlined" data-icon="article"></span>
+								<span class="material-symbols-outlined" data-icon="article" aria-hidden="true"></span>
 								<?php
 							}
 							?>
@@ -129,7 +132,9 @@ function luna_reading_render( array $attributes ): string {
 					<?php if ( $card['date'] ) : ?>
 						</div>
 					<?php else : ?>
-							<span class="material-symbols-outlined luna-reading__arrow" data-icon="arrow_forward" aria-hidden="true"></span>
+							<span class="luna-reading__arrow" aria-hidden="true">
+								<span class="material-symbols-outlined" data-icon="arrow_forward" aria-hidden="true"></span>
+							</span>
 						</a>
 					<?php endif; ?>
 				</li>
