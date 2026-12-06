@@ -77,14 +77,6 @@
 			searchInput.current?.focus();
 		}
 
-		function move(index, step) {
-			const next = [...currentItems.current];
-			const destination = index + step;
-			if (destination < 0 || destination >= next.length) return;
-			[next[index], next[destination]] = [next[destination], next[index]];
-			updateItems(next);
-		}
-
 		async function approve(id, image) {
 			setError('');
 			setBusy(true);
@@ -126,24 +118,12 @@
 			),
 			error && el(Notice, { status: 'error', onRemove: () => setError('') }, error),
 			items.length > 0 && el('ol', { className: 'luna-reading-editor__items' },
-				items.map((item, index) => {
+				items.map((item) => {
 					const post = selectedPosts.find(({ id }) => id === item.id);
 					const title = post ? post.title || __('無題', domain) : sprintf(__('記事 #%d', domain), item.id);
 					return el('li', { key: item.id },
 						el('fieldset', null,
 							el('legend', null, title),
-							el(Button, {
-								variant: 'secondary',
-								'aria-disabled': index === 0,
-								onClick: () => move(index, -1),
-								label: sprintf(__('%sを上へ移動', domain), title),
-							}, __('上へ', domain)),
-							el(Button, {
-								variant: 'secondary',
-								'aria-disabled': index === items.length - 1,
-								onClick: () => move(index, 1),
-								label: sprintf(__('%sを下へ移動', domain), title),
-							}, __('下へ', domain)),
 							el(Button, {
 								variant: 'tertiary',
 								isDestructive: true,
