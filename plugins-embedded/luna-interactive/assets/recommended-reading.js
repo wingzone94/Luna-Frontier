@@ -7,9 +7,11 @@
 	const domain = 'luna-interactive';
 	const name = 'luna-interactive/recommended-reading';
 	const path = '/luna-interactive/v1/recommended-reading';
+	const maxItems = 5;
 
 	function Edit({ attributes, setAttributes }) {
 		const { heading, items } = attributes;
+		const atLimit = items.length >= maxItems;
 		const wrapper = blockEditor.useBlockProps();
 		const [term, setTerm] = useState('');
 		const [matches, setMatches] = useState([]);
@@ -67,9 +69,10 @@
 		}, [itemIds]);
 
 		function add(post) {
-			if (currentItems.current.some(({ id }) => id === post.id)) return;
+			const selected = currentItems.current;
+			if (selected.length >= maxItems || selected.some(({ id }) => id === post.id)) return;
 			setSelectedPosts((previous) => [...previous, post]);
-			updateItems([...currentItems.current, { id: post.id }]);
+			updateItems([...selected, { id: post.id }]);
 			setTerm('');
 			searchInput.current?.focus();
 		}
@@ -109,12 +112,14 @@
 				value: term,
 				onChange: setTerm,
 			}),
-			el('p', { role: 'status' }, status),
+			el('p', { role: 'status' },
+				atLimit ? sprintf(__('登録上限は%d件です。追加するには登録済みの記事を削除してください。', domain), maxItems) : status
+			),
 			matches.length > 0 && el('ul', { className: 'luna-reading-editor__matches' },
 				matches.map((post) => el('li', { key: post.id },
 					el(Button, {
 						variant: 'secondary',
-						disabled: items.some(({ id }) => id === post.id),
+						disabled: atLimit || items.some(({ id }) => id === post.id),
 						onClick: () => add(post),
 					}, post.title || __('無題', domain), post.future ? __('（予約投稿）', domain) : '')
 				))
