@@ -648,7 +648,11 @@ function luna_frontier_render_swipe_gallery_block( array $attributes ): string {
 		'style'                    => '--lf-sg-ratio:' . esc_attr( $aspect_ratio ) . ';',
 	);
 
-	if ( function_exists( 'get_block_wrapper_attributes' ) ) {
+	if (
+		function_exists( 'get_block_wrapper_attributes' )
+		&& class_exists( 'WP_Block_Supports' )
+		&& ! empty( WP_Block_Supports::$block_to_render )
+	) {
 		$wrapper_attr_str = get_block_wrapper_attributes( $wrapper_extra );
 	} else {
 		$pairs = array();
