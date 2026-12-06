@@ -167,7 +167,7 @@ function luna_reading_cards( array $items ): array {
 				continue;
 			}
 			if ( '' === $card['title'] ) {
-				$card['title'] = __( '公開予定の記事', 'luna-interactive' );
+				$card['title'] = get_the_title( $post );
 			}
 			$card['date'] = wp_date( 'n月j日', $timestamp );
 			$card['image_id'] = $image_id === $approved_image ? $image_id : 0;

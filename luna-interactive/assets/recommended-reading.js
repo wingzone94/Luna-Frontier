@@ -153,7 +153,7 @@
 								}),
 								item.approval && el(TextControl, {
 									label: __('公開予告用タイトル（任意）', domain),
-									help: __('空欄の場合は「公開予定の記事」と表示します。', domain),
+									help: __('空欄の場合は予約記事のタイトルを自動で表示します。', domain),
 									value: item.teaserTitle || '',
 									onChange: (teaserTitle) => updateItem(item.id, { teaserTitle }),
 								}),
