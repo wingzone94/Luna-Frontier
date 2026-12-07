@@ -1070,10 +1070,14 @@ function node_blogcard_refresh_internal_slot( string $html ): string {
 		return '';
 	}
 	$has_spoiler = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post_id );
-	if ( $has_spoiler || str_contains( $html, 'luminous-article-spoiler-badge' ) ) {
+	$partial = Luna_Public_Text::has_disclosure( $post );
+	if ( $has_spoiler || $partial || str_contains( $html, 'luminous-article-spoiler-badge' ) ) {
 		// A previously enabled warning may have cached its generic text. Reading raw
 		// content avoids recursively processing embeds in the target's automatic excerpt.
-		$ogp = node_blogcard_internal_ogp( $url, $post_id, node_get_clean_excerpt( $post ) );
+		$description = $partial && ! $has_spoiler
+			? ( has_excerpt( $post ) ? wp_strip_all_tags( $post->post_excerpt ) : Luna_Public_Text::from_raw( $post->post_content ) )
+			: node_get_clean_excerpt( $post );
+		$ogp = node_blogcard_internal_ogp( $url, $post_id, $description );
 		return $ogp ? node_blogcard_markup( $ogp, $url ) : '';
 	}
 	$canonical = node_blogcard_normalize_internal_url( $url, (string) get_permalink( $post ) );

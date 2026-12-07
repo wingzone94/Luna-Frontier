@@ -63,7 +63,7 @@ if ( ! function_exists( 'node_ai_fact_check_content_hash' ) ) {
 	 * @param WP_Post $post 投稿。
 	 */
 	function node_ai_fact_check_content_hash( WP_Post $post ): string {
-		return md5( $post->post_title . "\n" . strip_shortcodes( strip_tags( $post->post_content ) ) );
+		return md5( $post->post_title . "\n" . Luna_Public_Text::from_raw( $post->post_content ) );
 	}
 }
 
@@ -316,7 +316,7 @@ if ( ! function_exists( 'node_ai_maybe_schedule_fact_check' ) ) {
 			return;
 		}
 
-		$content = strip_shortcodes( strip_tags( $post->post_content ) );
+		$content = Luna_Public_Text::from_raw( $post->post_content );
 		if ( '' === trim( $content ) ) {
 			return;
 		}
@@ -357,7 +357,7 @@ if ( ! function_exists( 'node_ai_run_auto_fact_check' ) ) {
 			return;
 		}
 
-		$content = strip_shortcodes( strip_tags( $post->post_content ) );
+		$content = Luna_Public_Text::from_raw( $post->post_content );
 		if ( '' === trim( $content ) ) {
 			return;
 		}

@@ -205,6 +205,17 @@ final class Node_Connect_Event_Bus {
 		return __( 'この記事にはネタバレが含まれます。', 'node-connect' );
 	}
 
+	public static function public_excerpt( WP_Post $post ): string {
+		$warning = self::get_spoiler_safe_summary( $post );
+		if ( null !== $warning ) {
+			return $warning;
+		}
+		if ( has_excerpt( $post ) ) {
+			return wp_strip_all_tags( get_the_excerpt( $post ) );
+		}
+		return wp_trim_words( Luna_Public_Text::from_raw( $post->post_content ), 60, '…' );
+	}
+
 	/**
 	 * 投稿イベント共通のペイロードを組み立てる。
 	 * 送信は非同期のため、削除等で後から取れなくなる情報も発火時点で確定させる。
@@ -229,13 +240,7 @@ final class Node_Connect_Event_Bus {
 			$series_color = (string) ( node_series_get_color( $post->ID ) ?? '' );
 		}
 
-		$excerpt = self::get_spoiler_safe_summary( $post );
-		if ( null === $excerpt ) {
-			$source  = function_exists( 'luminous_strip_spoiler_disclosure' )
-				? luminous_strip_spoiler_disclosure( (string) $post->post_content )
-				: (string) $post->post_content;
-			$excerpt = has_excerpt( $post ) ? get_the_excerpt( $post ) : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $source ) ), 60, '…' );
-		}
+		$excerpt = self::public_excerpt( $post );
 
 		return [
 			'post_id'        => $post->ID,

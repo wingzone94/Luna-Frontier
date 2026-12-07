@@ -45,7 +45,9 @@ final class Node_Connect_Discord_Formatter {
 		if ( '' !== $description && ! empty( $payload['post_id'] ) ) {
 			// 予約・再送の間に警告が追加された場合も、古い自動抜粋を出さない。
 			$post = get_post( (int) $payload['post_id'] );
-			if ( $post instanceof WP_Post ) {
+			if ( array_key_exists( 'excerpt', $payload ) ) {
+				$description = $post instanceof WP_Post ? Node_Connect_Event_Bus::public_excerpt( $post ) : '';
+			} elseif ( $post instanceof WP_Post ) {
 				$description = Node_Connect_Event_Bus::get_spoiler_safe_summary( $post ) ?? $description;
 			}
 		}

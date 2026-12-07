@@ -85,7 +85,7 @@ final class Node_AI_Fact_Check_Runner {
 
 		// 記事が参照している公式ページ本文（検索が使えないときの裏取り材料）。
 		$raw_content = $post_id > 0 ? (string) get_post_field( 'post_content', $post_id ) : $content;
-		$sources     = $is_gemini ? Node_AI_Fact_Check_Sources::collect( $raw_content ) : array();
+		$sources     = $is_gemini ? Node_AI_Fact_Check_Sources::collect( Luna_Public_Text::visible_html( $raw_content ) ) : array();
 
 		// 記事に公式リンクが無くても、主題の公式サイトを自動で探して根拠にする。
 		if ( $is_gemini ) {

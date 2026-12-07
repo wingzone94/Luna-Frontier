@@ -27,7 +27,7 @@ $lf_has_thumb = has_post_thumbnail( $lf_post_id );
 // single.php と同じ Multipage 判定。
 $lf_is_primary_page = ( 1 === max( 1, (int) get_query_var( 'page' ) ) );
 
-$lf_summary = (string) get_post_meta( $lf_post_id, '_node_ai_summary', true );
+$lf_summary = (string) luminous_get_ai_summary( $lf_post_id );
 $lf_show_summary = ( '' !== trim( $lf_summary ) ) && $lf_is_primary_page && empty( $args['article_spoiler'] );
 
 // Header 内で描画したことを、template-parts/ai-summary.php へ伝える（二重表示防止）。

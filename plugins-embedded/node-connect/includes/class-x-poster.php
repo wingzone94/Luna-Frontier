@@ -318,9 +318,9 @@ final class Node_Connect_X_Poster {
 		if ( str_contains( $text, '{{summary}}' ) ) {
 			$summary = Node_Connect_Event_Bus::get_spoiler_safe_summary( $post );
 			if ( null === $summary ) {
-				$summary = (string) get_post_meta( $post->ID, '_node_ai_summary', true );
+				$summary = Luna_Public_Text::public_summary( $post, (string) get_post_meta( $post->ID, '_node_ai_summary', true ) );
 				if ( '' === trim( $summary ) ) {
-					$summary = get_the_excerpt( $post );
+					$summary = Node_Connect_Event_Bus::public_excerpt( $post );
 				}
 			}
 			$summary = wp_strip_all_tags( $summary );

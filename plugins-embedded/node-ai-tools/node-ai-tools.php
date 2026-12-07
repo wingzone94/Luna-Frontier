@@ -52,6 +52,7 @@ final class Node_AI_Tools {
 	}
 
 	private function load_dependencies(): void {
+		require_once NODE_AI_DIR . 'includes/class-luna-public-text.php';
 		require_once NODE_AI_DIR . 'includes/guidelines-fetcher.php';
 		require_once NODE_AI_DIR . 'includes/class-gemini-api.php';
 		require_once NODE_AI_DIR . 'includes/providers/interface-node-ai-provider.php';
@@ -302,7 +303,8 @@ final class Node_AI_Tools {
 
 	public function provide_ai_summary( string $summary, int $post_id ): string {
 		$stored = get_post_meta( $post_id, '_node_ai_summary', true );
-		return ! empty( $stored ) ? $stored : $summary;
+		$post = get_post( $post_id );
+		return $post ? Luna_Public_Text::public_summary( $post, (string) ( $stored ?: $summary ) ) : '';
 	}
 
 	public function provide_reading_time( string $time, int $post_id ): string {
@@ -341,7 +343,7 @@ final class Node_AI_Tools {
         if ( '' !== trim( (string) get_post_meta( $post_id, '_node_ai_summary', true ) ) ) return;
 
         // 本文の取得（ショートコードとタグを除去）
-        $content = strip_shortcodes(strip_tags($post->post_content));
+        $content = Luna_Public_Text::from_raw( $post->post_content );
         if ( empty(trim($content)) ) return;
 
         if ( ! function_exists( 'node_ai_core' ) || ! node_ai_core()->is_enabled() ) return;
@@ -362,7 +364,7 @@ final class Node_AI_Tools {
             }
 
             if ( function_exists( 'node_ai_store_summary_result' ) ) {
-                node_ai_store_summary_result( $post_id, $result, $user_id );
+                node_ai_store_summary_result( $post_id, $result, $user_id, $post->post_content );
             }
         } finally {
             if ( function_exists( 'node_ai_release_summary_lock' ) ) {

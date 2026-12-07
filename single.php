@@ -29,7 +29,7 @@ get_header();
             if ( $article_spoiler ) {
                 luminous_article_spoiler_start( get_the_ID(), $age_gate );
             }
-            $ai_summary = get_post_meta( get_the_ID(), '_node_ai_summary', true );
+            $ai_summary = luminous_get_ai_summary( get_the_ID() );
             $tone_color = get_post_meta( get_the_ID(), '_node_ai_tone_color', true );
             $keywords   = get_post_meta( get_the_ID(), '_node_ai_keywords', true );
             $ai_args    = array(
