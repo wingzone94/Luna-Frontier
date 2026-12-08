@@ -59,6 +59,19 @@ get_header();
 
             <?php if ( $article_spoiler ) : ?></div><?php endif; ?>
             <?php get_template_part( 'template-parts/single/footer' ); ?>
+            <?php
+            $spotlights = get_the_terms( get_the_ID(), 'luna_spotlight' );
+            if ( is_array( $spotlights ) && class_exists( '\LuminousCore\Engine\Spotlight' ) ) {
+                foreach ( $spotlights as $spotlight ) {
+                    if ( \LuminousCore\Engine\Spotlight::public_term( $spotlight ) ) {
+                        $url = get_term_link( $spotlight );
+                        if ( ! is_wp_error( $url ) ) {
+                            echo '<p>SPOTLIGHT · <a href="' . esc_url( $url ) . '">' . esc_html( $spotlight->name ) . '</a></p>';
+                        }
+                    }
+                }
+            }
+            ?>
             <?php node_print_the_footer(); ?>
 
         </article>

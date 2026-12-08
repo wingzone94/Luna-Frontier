@@ -224,3 +224,18 @@ function luna_frontier_home_icon_names( array $names ): array {
 	return array_merge( $names, array( 'star', 'label' ) );
 }
 add_filter( 'node_icon_font_names', 'luna_frontier_home_icon_names' );
+
+
+/** Keep the selected lead in the same paginated result set as the other posts. */
+function luna_frontier_spotlight_lead_order( $orderby, $query ) {
+	if ( $query->is_main_query() && $query->is_tax( 'luna_spotlight' ) ) {
+		$term = $query->get_queried_object();
+		$lead = $term instanceof WP_Term ? absint( get_term_meta( $term->term_id, '_luna_spotlight_main', true ) ) : 0;
+		if ( $lead ) {
+			global $wpdb;
+			return $wpdb->prepare( "({$wpdb->posts}.ID = %d) DESC", $lead ) . ( $orderby ? ', ' . $orderby : '' );
+		}
+	}
+	return $orderby;
+}
+add_filter( 'posts_orderby', 'luna_frontier_spotlight_lead_order', 20, 2 );
