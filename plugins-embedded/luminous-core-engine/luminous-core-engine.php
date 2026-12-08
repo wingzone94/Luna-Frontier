@@ -264,6 +264,8 @@ namespace LuminousCore\Engine {
 		public function register_hooks(): void {
 			if ( class_exists( Spotlight::class ) ) {
 				add_action( 'init', array( Spotlight::class, 'register' ) );
+				add_action( 'added_term_relationship', array( Spotlight::class, 'membership_added' ), 10, 3 );
+				add_action( 'deleted_term_relationships', array( Spotlight::class, 'membership_removed' ), 10, 3 );
 				add_action( 'template_redirect', array( Spotlight::class, 'protect_archive' ), 0 );
 				add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 1 );
 				add_action( 'pre_get_posts', array( Spotlight::class, 'published_articles' ) );

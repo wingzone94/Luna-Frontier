@@ -130,10 +130,10 @@ function luna_frontier_spotlight_engine_mismatch_notice(): void {
 	if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
-	if ( function_exists( 'luminous_core_engine_init' ) && ! class_exists( \LuminousCore\Engine\Spotlight::class ) ) {
+	if ( function_exists( 'luminous_core_engine_init' ) && ! defined( \LuminousCore\Engine\Spotlight::class . '::MIGRATION_SCHEMA' ) ) {
 		echo '<div class="notice notice-warning"><p>';
 		echo esc_html__(
-			'Luna Engine の旧版（単一ファイル MU プラグイン等）が優先読み込みされているため、SPOTLIGHT 2.0 タクソノミー機能が有効化されていません。wp-content/mu-plugins/luminous-core-engine.php または単体プラグインをディレクトリ構成の最新版（1.4.0 以降）へ更新してください。',
+			'Luna Engine の旧版（単一ファイル MU プラグイン等）が優先読み込みされているため、SPOTLIGHT 2.0 の移行対応版を利用できません。wp-content/mu-plugins/luminous-core-engine.php または単体プラグインを移行スキーマ2対応のディレクトリ構成版へ更新してください。',
 			'node'
 		);
 		echo '</p></div>';

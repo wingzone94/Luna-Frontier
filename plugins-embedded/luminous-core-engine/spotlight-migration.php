@@ -13,90 +13,107 @@ final class SpotlightMigration {
 
 	private bool $locked = false;
 	private string $lock_key = '';
-	private ?string $test_environment = null;
-
-	/**
-	 * @param string|null $test_environment Test-only environment override; ignored outside WP_TESTS_DOMAIN.
-	 */
-	public function __construct( ?string $test_environment = null ) {
-		if ( null !== $test_environment && defined( 'WP_TESTS_DOMAIN' ) && WP_TESTS_DOMAIN ) {
-			$this->test_environment = $test_environment;
+	/** Write access outside a rehearsal site awaits an approved operations contract. */
+	private function assert_write_environment( array $args, bool $legacy ): void {
+		if ( 'cli' !== PHP_SAPI ) {
+			self::fail( 'Migration writes require a CLI process.' );
 		}
-	}
-
-	public function environment_type(): string {
-		return $this->test_environment ?? wp_get_environment_type();
-	}
-
-	/**
-	 * Compute the deterministic 16-char approval token bound to host, UTC date, and backup filename.
-	 */
-	public static function production_token( string $host, string $backup_path, ?string $utc_date = null ): string {
-		$date = $utc_date ?? gmdate( 'Y-m-d' );
-		return substr( hash( 'sha256', 'luna-spotlight-prod|' . strtolower( trim( $host ) ) . '|' . $date . '|' . basename( $backup_path ) ), 0, 16 );
-	}
-
-	/**
-	 * Enforce environment safety: local/development allowed by default; production/staging require all four explicit gates.
-	 *
-	 * @param array<string, mixed> $assoc_args CLI flags.
-	 */
-	private function assert_write_environment( string $command, array $assoc_args, bool $require_legacy ): void {
-		if ( $require_legacy && Spotlight::active() ) {
-			self::fail( 'Requires an isolated local/development site with legacy reads.' );
+		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
+			self::fail( 'Production/staging migration is disabled pending operator approval.' );
 		}
-		$env = $this->environment_type();
-		if ( in_array( $env, array( 'local', 'development' ), true ) ) {
-			return;
+		if ( array_intersect( array_keys( $args ), array( 'allow-production', 'confirm-host', 'backup-verified', 'confirm-token' ) ) ) {
+			self::fail( 'Production approval flags cannot authorize a rehearsal.' );
 		}
-
-		// Non-local environments are blocked unless ALL four explicit production safety gates are satisfied.
-		if ( empty( $assoc_args['allow-production'] ) ) {
-			self::fail( 'Requires an isolated local/development site' . ( $require_legacy ? ' with legacy reads.' : '.' ) );
+		if ( $legacy && Spotlight::active() ) {
+			self::fail( 'Requires legacy reads.' );
 		}
-
-		$expected_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-		$confirm_host  = strtolower( trim( (string) ( $assoc_args['confirm-host'] ?? '' ) ) );
-		if ( '' === $expected_host || $confirm_host !== $expected_host ) {
-			self::fail( 'Production gate failed: --confirm-host must exactly match site host (' . $expected_host . ').' );
-		}
-
-		$backup_path = trim( (string) ( $assoc_args['backup-verified'] ?? '' ) );
-		if ( '' === $backup_path || ! is_file( $backup_path ) || ! is_readable( $backup_path ) || (int) filesize( $backup_path ) <= 0 ) {
-			self::fail( 'Production gate failed: --backup-verified must point to an existing, non-empty readable backup file.' );
-		}
-		$mtime = (int) filemtime( $backup_path );
-		if ( $mtime <= 0 || ( time() - $mtime ) > DAY_IN_SECONDS ) {
-			self::fail( 'Production gate failed: backup file must be created within the last 24 hours.' );
-		}
-
-		$provided_token = strtolower( trim( (string) ( $assoc_args['confirm-token'] ?? '' ) ) );
-		$expected_token = self::production_token( $expected_host, $backup_path );
-		if ( '' === $provided_token || ! hash_equals( $expected_token, $provided_token ) ) {
-			self::fail( 'Production gate failed: invalid --confirm-token.' );
-		}
-
-		self::log(
-			wp_json_encode(
-				array(
-					'event'         => 'luna_spotlight_production_gate_passed',
-					'timestamp_utc' => gmdate( 'c' ),
-					'command'       => $command,
-					'environment'   => $env,
-					'host'          => $expected_host,
-					'backup_file'   => basename( $backup_path ),
-					'backup_bytes'  => (int) filesize( $backup_path ),
-				),
-				JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-			)
-		);
 	}
 
 	private static function fail( string $message ): never {
-		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::error( $message );
-		}
 		throw new \RuntimeException( $message );
+	}
+
+	/** A SAVEPOINT survives a statement only inside a caller-owned transaction. */
+	private function atomic( callable $operation ): array {
+		global $wpdb;
+		if ( wp_using_ext_object_cache() ) {
+			self::fail( 'Migration requires the persistent object cache to be disabled.' );
+		}
+		$savepoint = 'spotlight_' . bin2hex( random_bytes( 8 ) );
+		$acquired = $this->lock();
+		$rollback = '';
+		try {
+			foreach ( array( $wpdb->options, $wpdb->terms, $wpdb->term_taxonomy, $wpdb->termmeta, $wpdb->term_relationships, $wpdb->postmeta, $wpdb->posts ) as $table ) {
+				$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s', $table ) );
+				if ( 'InnoDB' !== $engine ) {
+					self::fail( 'InnoDB required for ' . $table );
+				}
+			}
+			self::sql( 'SAVEPOINT ' . $savepoint );
+			$old = $wpdb->suppress_errors();
+			try {
+				$nested = false !== $wpdb->query( 'ROLLBACK TO SAVEPOINT ' . $savepoint );
+				if ( ! $nested && 1305 !== mysqli_errno( $wpdb->dbh ) ) {
+					self::fail( 'Could not determine transaction ownership: ' . $wpdb->last_error );
+				}
+			} finally {
+				$wpdb->suppress_errors( $old );
+			}
+			if ( ! $nested ) {
+				self::sql( 'START TRANSACTION' );
+			}
+			$rollback = $nested ? 'ROLLBACK TO SAVEPOINT ' . $savepoint : 'ROLLBACK';
+			if ( $nested ) {
+				// A later caller-owned rollback also invalidates the request-local WP cache.
+				add_filter( 'query', array( self::class, 'invalidate_on_rollback' ) );
+			}
+			$before = self::public_options();
+			$result = $operation();
+			self::sql( $nested ? 'RELEASE SAVEPOINT ' . $savepoint : 'COMMIT' );
+			return $result;
+		} catch ( \Throwable $error ) {
+			try {
+				if ( '' !== $rollback ) {
+					self::sql( $rollback );
+					if ( $nested ) {
+						self::sql( 'RELEASE SAVEPOINT ' . $savepoint );
+					}
+					wp_cache_flush();
+					if ( isset( $before ) && self::public_options() !== $before ) {
+						self::fail( 'Persisted activation, path or rewrite options differ from their original state.' );
+					}
+					unregister_taxonomy( Spotlight::TAX );
+					Spotlight::register();
+					global $wp_rewrite;
+					$wp_rewrite->rules = get_option( 'rewrite_rules', array() );
+				}
+			} catch ( \Throwable $recovery ) {
+				throw new \RuntimeException( 'Recovery failed: ' . $recovery->getMessage() . ' after ' . $error->getMessage(), 0, $error );
+			}
+			throw $error;
+		} finally {
+			if ( $acquired ) {
+				$this->unlock();
+			}
+		}
+	}
+
+	private static function public_options(): array {
+		return array( get_option( Spotlight::VERSION ), get_option( Spotlight::PATHS ), get_option( 'rewrite_rules' ) );
+	}
+
+	public static function invalidate_on_rollback( string $query ): string {
+		if ( preg_match( '/^\s*ROLLBACK\b/i', $query ) ) {
+			wp_cache_flush();
+		}
+		return $query;
+	}
+
+	private static function sql( string $query ): void {
+		global $wpdb;
+		if ( false === $wpdb->query( $query ) ) {
+			self::fail( 'Migration SQL failed: ' . $wpdb->last_error );
+		}
 	}
 
 	private static function warn( string $message ): void {
@@ -128,12 +145,6 @@ final class SpotlightMigration {
 		}
 		$this->locked   = true;
 		$this->lock_key = $key;
-		// The database also releases the lock if the CLI process is interrupted.
-		register_shutdown_function(
-			static function () use ( $wpdb, $key ): void {
-				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key ) );
-			}
-		);
 		return true;
 	}
 
@@ -142,12 +153,17 @@ final class SpotlightMigration {
 		if ( ! $this->locked || '' === $this->lock_key ) {
 			return;
 		}
-		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $this->lock_key ) );
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $this->lock_key ) ) ) {
+			self::fail( 'Could not release the owned migration lock. Inspect the database connection.' );
+		}
 		$this->locked   = false;
 		$this->lock_key = '';
 	}
 
 	private static function checked( $result ) {
+		if ( false === $result ) {
+			self::fail( 'WordPress database write failed.' );
+		}
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result->get_error_message() );
 		}
@@ -188,6 +204,7 @@ final class SpotlightMigration {
 			}
 		}
 
+		$root = get_category_by_slug( 'spotlight' );
 		$mapped                 = self::checked( get_terms( array( 'taxonomy' => Spotlight::TAX, 'hide_empty' => false, 'meta_key' => self::SOURCE ) ) );
 		$mapped_ids             = array();
 		$orphan_spotlight_terms = array();
@@ -197,7 +214,7 @@ final class SpotlightMigration {
 				self::fail( 'Multiple terms mapped to category: ' . $source_id );
 			}
 			$mapped_ids[ $source_id ] = $term->slug;
-			if ( $source_id > 0 && ! isset( $parents[ $source_id ] ) ) {
+			if ( ! $root || ! isset( $parents[ $source_id ] ) || (int) $parents[ $source_id ] !== (int) $root->term_id ) {
 				$orphan_spotlight_terms[] = array(
 					'term_id'            => (int) $term->term_id,
 					'slug'               => (string) $term->slug,
@@ -206,7 +223,6 @@ final class SpotlightMigration {
 			}
 		}
 
-		$root      = get_category_by_slug( 'spotlight' );
 		$rows      = array();
 		$root_only = array();
 		if ( $root instanceof \WP_Term ) {
@@ -241,6 +257,9 @@ final class SpotlightMigration {
 
 		if ( array() !== $root_only ) {
 			self::warn( 'Parent-only object IDs: ' . implode( ',', $root_only ) );
+		}
+		if ( $strict && $orphan_spotlight_terms ) {
+			self::fail( 'Orphan spotlight source mapping.' );
 		}
 		if ( array() !== $orphan_spotlight_terms ) {
 			self::warn( 'Orphan spotlight terms referencing missing source categories: ' . count( $orphan_spotlight_terms ) );
@@ -324,7 +343,7 @@ final class SpotlightMigration {
 				self::fail( 'Requires legacy reads to preview staging.' );
 			}
 		} else {
-			$this->assert_write_environment( 'stage', $assoc_args, true );
+			$this->assert_write_environment( $assoc_args, true );
 		}
 
 		$rows    = self::snapshot();
@@ -344,7 +363,8 @@ final class SpotlightMigration {
 				}
 			}
 			$existing = get_term_by( 'slug', $row['slug'], Spotlight::TAX );
-			$to_add   = $existing ? array_values( array_diff( $row['ids'], self::members( (int) $existing->term_id, Spotlight::TAX ) ) ) : $row['ids'];
+			$changes = $existing ? self::membership_plan( (int) $existing->term_id, $row['ids'] ) : array( 'add' => $row['ids'], 'remove' => array() );
+			$to_add = $changes['add'];
 			if ( $existing ) {
 				++$summary['terms_existing'];
 			} else {
@@ -357,6 +377,7 @@ final class SpotlightMigration {
 				'target_state'  => $row['target_state'],
 				'target_featured' => $row['target_featured'],
 				'total_posts'   => count( $row['ids'] ),
+				'links_to_remove' => count( $changes['remove'] ),
 				'links_to_add'  => count( $to_add ),
 			);
 		}
@@ -368,76 +389,102 @@ final class SpotlightMigration {
 			return $summary;
 		}
 
-		$acquired = $this->lock();
-		try {
-			$rows = self::snapshot();
-			if ( $refresh ) {
-				update_option( self::BACKUP, $rows, false );
+		return $this->atomic( function () use ( $assoc_args, $refresh, $summary ) {
+			$this->assert_write_environment( $assoc_args, true );
+			return $this->stage_rows( $refresh, $summary );
+		} );
+	}
+
+	/** Plan only changes owned by the importer. Target-side edits take precedence. */
+	private static function membership_plan( int $id, array $source_ids ): array {
+		$before = self::members( $id, Spotlight::TAX );
+		$owned = get_term_meta( $id, '_luna_spotlight_imported_ids', true );
+		$owned = is_array( $owned ) ? $owned : array();
+		$changes = array( 'add' => array(), 'remove' => array(), 'owned' => array() );
+		foreach ( array_unique( array_merge( $source_ids, $before, $owned ) ) as $post_id ) {
+			$present = in_array( $post_id, $before, true );
+			$source_has = in_array( $post_id, $source_ids, true );
+			$was_owned = in_array( $post_id, $owned, true );
+			$intent = get_post_meta( $post_id, Spotlight::intent_key( $id ), true );
+			if ( 'include' === $intent || 'exclude' === $intent ) {
+				if ( $present !== ( 'include' === $intent ) ) {
+					self::fail( "Editorial membership conflict: term $id, post $post_id." );
+				}
+				continue;
+			}
+			if ( ( $present && ! $was_owned ) || ( ! $present && $was_owned && get_post( $post_id ) ) ) {
+				self::fail( "Unknown membership provenance: term $id, post $post_id. Resolve the relationship before migrating." );
+			}
+			if ( $source_has ) {
+				$changes['owned'][] = $post_id;
+			}
+			if ( $present !== $source_has ) {
+				$changes[ $source_has ? 'add' : 'remove' ][] = $post_id;
+			}
+		}
+		return $changes;
+	}
+
+	private function stage_rows( bool $refresh, array $summary ): array {
+		$rows = self::snapshot();
+		if ( $refresh ) {
+			update_option( self::BACKUP, $rows, false );
+		} else {
+			add_option( self::BACKUP, $rows, '', false );
+		}
+		if ( $rows !== get_option( self::BACKUP ) ) {
+			self::fail( 'Source changed since backup. Review before resuming (or pass --refresh-snapshot).' );
+		}
+
+		foreach ( $rows as $source => $row ) {
+			$term = get_term_by( 'slug', $row['slug'], Spotlight::TAX );
+			if ( ! $term ) {
+				$created = self::checked(
+					wp_insert_term(
+						$row['name'],
+						Spotlight::TAX,
+						array(
+							'slug'        => $row['slug'],
+							'description' => $row['description'],
+						)
+					)
+				);
+				$id = (int) $created['term_id'];
+				if ( ! self::checked( add_term_meta( $id, self::SOURCE, $source, true ) ) ) {
+					self::fail( 'Could not record source mapping.' );
+				}
+				self::checked( add_term_meta( $id, '_luna_spotlight_source_url', $row['url'], true ) );
+				self::checked( add_term_meta( $id, '_m3_color', sanitize_hex_color( (string) $row['color'] ) ?: '', true ) );
+				self::checked( add_term_meta( $id, Spotlight::STATE, $row['target_state'], true ) );
+				self::checked( add_term_meta( $id, '_luna_spotlight_featured', $row['target_featured'], true ) );
 			} else {
-				add_option( self::BACKUP, $rows, '', false );
-				if ( $rows !== get_option( self::BACKUP ) ) {
-					self::fail( 'Source changed since backup. Review before resuming (or pass --refresh-snapshot).' );
-				}
+				$id = (int) $term->term_id;
 			}
 
-			foreach ( $rows as $source => $row ) {
-				$term = get_term_by( 'slug', $row['slug'], Spotlight::TAX );
-				if ( ! $term ) {
-					global $wpdb;
-					$nested = 0 === (int) $wpdb->get_var( 'SELECT @@autocommit' );
-					$wpdb->query( $nested ? 'SAVEPOINT luna_spotlight_stage' : 'START TRANSACTION' );
-					try {
-						$created = self::checked(
-							wp_insert_term(
-								$row['name'],
-								Spotlight::TAX,
-								array(
-									'slug'        => $row['slug'],
-									'description' => $row['description'],
-								)
-							)
-						);
-						$id = (int) $created['term_id'];
-						if ( ! self::checked( add_term_meta( $id, self::SOURCE, $source, true ) ) ) {
-							self::fail( 'Could not record source mapping.' );
-						}
-						self::checked( add_term_meta( $id, '_luna_spotlight_source_url', $row['url'], true ) );
-						self::checked( add_term_meta( $id, '_m3_color', sanitize_hex_color( (string) $row['color'] ) ?: '', true ) );
-						self::checked( add_term_meta( $id, Spotlight::STATE, $row['target_state'], true ) );
-						self::checked( add_term_meta( $id, '_luna_spotlight_featured', $row['target_featured'], true ) );
-						$wpdb->query( $nested ? 'RELEASE SAVEPOINT luna_spotlight_stage' : 'COMMIT' );
-					} catch ( \Throwable $error ) {
-						$wpdb->query( $nested ? 'ROLLBACK TO SAVEPOINT luna_spotlight_stage' : 'ROLLBACK' );
-						throw $error;
-					}
-				} else {
-					$id = (int) $term->term_id;
+			$source_ids = $row['ids'];
+			foreach ( $source_ids as $post_id ) {
+				if ( 'post' !== get_post_type( $post_id ) ) {
+					self::fail( 'Unsupported object ID: ' . $post_id );
 				}
-
-				foreach ( array_chunk( array_diff( $row['ids'], self::members( $id, Spotlight::TAX ) ), 100 ) as $batch ) {
-					foreach ( $batch as $post_id ) {
-						if ( 'post' !== get_post_type( $post_id ) ) {
-							self::fail( 'Unsupported object ID: ' . $post_id );
-						}
-						self::checked( wp_set_object_terms( $post_id, array( $id ), Spotlight::TAX, true ) );
-					}
-				}
-
-				$after   = self::members( $id, Spotlight::TAX );
-				$missing = array_values( array_diff( $row['ids'], $after ) );
-				$extra   = array_values( array_diff( $after, $row['ids'] ) );
-				if ( array() !== $missing ) {
-					self::fail( 'Membership mismatch (missing posts) for category: ' . $source );
-				}
-				if ( array() !== $extra ) {
-					self::log( sprintf( '%d -> %d: preserved %d additional editorial memberships', $source, $id, count( $extra ) ) );
-				}
-				self::log( sprintf( '%d -> %d: %d legacy memberships verified (%s)', $source, $id, count( $row['ids'] ), $row['target_state'] ) );
 			}
-		} finally {
-			if ( $acquired ) {
-				$this->unlock();
+			$changes = self::membership_plan( $id, $source_ids );
+			foreach ( $changes['remove'] as $post_id ) {
+				self::checked( wp_remove_object_terms( $post_id, $id, Spotlight::TAX ) );
+				delete_post_meta( $post_id, Spotlight::intent_key( $id ) );
 			}
+			foreach ( $changes['add'] as $post_id ) {
+				self::checked( wp_set_object_terms( $post_id, array( $id ), Spotlight::TAX, true ) );
+				delete_post_meta( $post_id, Spotlight::intent_key( $id ) );
+			}
+			$owned = $changes['owned'];
+			update_term_meta( $id, '_luna_spotlight_imported_ids', $owned );
+			if ( get_term_meta( $id, '_luna_spotlight_imported_ids', true ) !== $owned ) {
+				self::fail( 'Could not persist migration provenance.' );
+			}
+		}
+		$check = $this->verify_state();
+		if ( ! $check['ok'] ) {
+			self::fail( implode( '; ', $check['errors'] ) );
 		}
 
 		return $summary;
@@ -468,7 +515,7 @@ final class SpotlightMigration {
 				self::fail( 'Requires legacy reads to preview activation.' );
 			}
 		} else {
-			$this->assert_write_environment( 'activate', $assoc_args, true );
+			$this->assert_write_environment( $assoc_args, true );
 		}
 		if ( ! get_option( 'permalink_structure' ) || get_page_by_path( 'spotlight' ) ) {
 			self::fail( 'Pretty permalinks and an unoccupied spotlight page path are required.' );
@@ -487,11 +534,9 @@ final class SpotlightMigration {
 			return $plan;
 		}
 
-		$acquired = $this->lock();
-		$previous_version = get_option( Spotlight::VERSION, null );
-		$previous_paths   = get_option( Spotlight::PATHS, null );
-		try {
-			$this->stage( array(), $assoc_args );
+		return $this->atomic( function () use ( $assoc_args ) {
+			$this->assert_write_environment( $assoc_args, true );
+			$this->stage_rows( ! empty( $assoc_args['refresh-snapshot'] ), array() );
 			$backup = (array) get_option( self::BACKUP, array() );
 			$paths  = self::build_legacy_paths( $backup );
 
@@ -501,34 +546,21 @@ final class SpotlightMigration {
 			unregister_taxonomy( Spotlight::TAX );
 			Spotlight::register();
 			flush_rewrite_rules( false );
+			$rules = get_option( 'rewrite_rules' );
+			if ( ! is_array( $rules ) || ! $rules || $rules !== $GLOBALS['wp_rewrite']->rules ) {
+				self::fail( 'Rewrite state does not match migration mode.' );
+			}
 
+			if ( ! Spotlight::active() || get_option( Spotlight::PATHS ) !== $paths ) {
+				self::fail( 'Could not persist activation state.' );
+			}
 			$verification = $this->verify_state();
 			if ( ! $verification['ok'] ) {
 				self::fail( 'Post-activation verification failed: ' . implode( '; ', $verification['errors'] ) );
 			}
 			self::log( sprintf( 'SPOTLIGHT 2.0 activated (%d legacy paths mapped).', count( $paths ) ) );
 			return $verification;
-		} catch ( \Throwable $error ) {
-			if ( null === $previous_version ) {
-				delete_option( Spotlight::VERSION );
-			} else {
-				update_option( Spotlight::VERSION, $previous_version, false );
-			}
-			if ( null === $previous_paths ) {
-				delete_option( Spotlight::PATHS );
-			} else {
-				update_option( Spotlight::PATHS, $previous_paths, false );
-			}
-			delete_transient( 'node_spotlight_categories_cache' );
-			unregister_taxonomy( Spotlight::TAX );
-			Spotlight::register();
-			flush_rewrite_rules( false );
-			throw $error;
-		} finally {
-			if ( $acquired ) {
-				$this->unlock();
-			}
-		}
+		} );
 	}
 
 	/**
@@ -569,6 +601,12 @@ final class SpotlightMigration {
 			$after   = self::members( (int) $term->term_id, Spotlight::TAX );
 			$missing = array_values( array_diff( $row['ids'], $after ) );
 			$extra   = array_values( array_diff( $after, $row['ids'] ) );
+			$missing = array_values( array_filter( $missing, static fn( $post_id ) => 'exclude' !== get_post_meta( $post_id, Spotlight::intent_key( $term->term_id ), true ) ) );
+			foreach ( $extra as $post_id ) {
+				if ( 'include' !== get_post_meta( $post_id, Spotlight::intent_key( $term->term_id ), true ) ) {
+					$errors[] = "Unknown extra membership: term {$term->term_id}, post $post_id.";
+				}
+			}
 			if ( array() !== $missing ) {
 				$errors[] = sprintf( 'Source category %d missing %d post memberships', $source_id, count( $missing ) );
 			}
@@ -623,7 +661,7 @@ final class SpotlightMigration {
 	 * ## OPTIONS
 	 *
 	 * [--allow-production]
-	 * : Explicit opt-in required on non-local environments (with --confirm-host, --backup-verified, --confirm-token).
+	 * : Reserved for a future approved production workflow. Currently rejected.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -631,26 +669,48 @@ final class SpotlightMigration {
 	 */
 	public function rollback( array $args = array(), array $assoc_args = array() ): array {
 		unset( $args );
-		$this->assert_write_environment( 'rollback', $assoc_args, false );
-		$acquired = $this->lock();
-		try {
+		$this->assert_write_environment( $assoc_args, false );
+		return $this->atomic( function () {
 			delete_option( Spotlight::VERSION );
 			delete_transient( 'node_spotlight_categories_cache' );
 			unregister_taxonomy( Spotlight::TAX );
 			Spotlight::register();
 			flush_rewrite_rules( false );
+			$rules = get_option( 'rewrite_rules' );
+			if ( ! is_array( $rules ) || ! $rules || $rules !== $GLOBALS['wp_rewrite']->rules ) {
+				self::fail( 'Rewrite state does not match migration mode.' );
+			}
+			if ( Spotlight::active() ) {
+				self::fail( 'Could not restore legacy reads.' );
+			}
 			self::log( 'SPOTLIGHT 2.0 rolled back to legacy category reads (staged terms preserved).' );
 			return array( 'active' => Spotlight::active() );
-		} finally {
-			if ( $acquired ) {
-				$this->unlock();
-			}
-		}
+		} );
 	}
 }
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI && ! defined( 'LUMINOUS_CORE_SPOTLIGHT_CLI_REGISTERED' ) ) {
 	define( 'LUMINOUS_CORE_SPOTLIGHT_CLI_REGISTERED', true );
-	\WP_CLI::add_command( 'luna spotlight', SpotlightMigration::class );
+	$service = new SpotlightMigration();
+	foreach ( array( 'audit', 'stage', 'activate', 'verify', 'rollback' ) as $command ) {
+		$options = array();
+		if ( in_array( $command, array( 'stage', 'activate', 'rollback' ), true ) ) {
+			foreach ( array( 'allow-production' => 'flag', 'confirm-host' => 'assoc', 'backup-verified' => 'assoc', 'confirm-token' => 'assoc' ) as $name => $type ) {
+				$options[] = array( 'type' => $type, 'name' => $name, 'optional' => true );
+			}
+			if ( 'rollback' !== $command ) {
+				foreach ( array( 'dry-run', 'refresh-snapshot' ) as $name ) {
+					$options[] = array( 'type' => 'flag', 'name' => $name, 'optional' => true );
+				}
+			}
+		}
+		\WP_CLI::add_command( 'luna spotlight ' . $command, static function ( $args, $flags ) use ( $service, $command ) {
+			try {
+				$service->$command( $args, $flags );
+			} catch ( \Throwable $error ) {
+				\WP_CLI::error( $error->getMessage() );
+			}
+		}, array( 'synopsis' => $options ) );
+	}
 }

@@ -38,6 +38,7 @@ $table_prefix = 'wptests_';
 
 define( 'WP_TESTS_DOMAIN', 'cybernode.test' );
 define( 'WP_TESTS_EMAIL', 'admin@cybernode.test' );
+define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'WP_TESTS_TITLE', 'Node Theme Test Suite' );
 
 define( 'WP_PHP_BINARY', 'php' );

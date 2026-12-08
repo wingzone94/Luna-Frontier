@@ -8,10 +8,36 @@ defined( 'ABSPATH' ) || exit;
 
 if ( ! class_exists( __NAMESPACE__ . '\\Spotlight', false ) ) {
 final class Spotlight {
+	const MIGRATION_SCHEMA = 2;
 	const TAX = 'luna_spotlight';
 	const STATE = '_luna_spotlight_state';
 	const PATHS = 'luna_spotlight_legacy_paths_v1';
 	const VERSION = 'luna_spotlight_migration_version';
+
+	public static function intent_key( int $term_id ): string {
+		return '_luna_spotlight_editorial_' . $term_id;
+	}
+
+	/** Record changes made through WordPress separately from imported relationships. */
+	public static function membership_added( $object_id, $tt_id, $taxonomy ): void {
+		if ( self::TAX === $taxonomy ) {
+			$term = get_term_by( 'term_taxonomy_id', $tt_id, self::TAX );
+			if ( $term ) {
+				update_post_meta( $object_id, self::intent_key( $term->term_id ), 'include' );
+			}
+		}
+	}
+
+	public static function membership_removed( $object_id, $tt_ids, $taxonomy ): void {
+		if ( self::TAX === $taxonomy ) {
+			foreach ( $tt_ids as $tt_id ) {
+				$term = get_term_by( 'term_taxonomy_id', $tt_id, self::TAX );
+				if ( $term ) {
+					update_post_meta( $object_id, self::intent_key( $term->term_id ), 'exclude' );
+				}
+			}
+		}
+	}
 
 	public static function active(): bool {
 		return 1 === (int) get_option( self::VERSION );
@@ -321,11 +347,13 @@ final class Spotlight {
 			$effective_per_page = $per_page !== null && $per_page > 0
 				? $per_page
 				: max( 1, (int) apply_filters( 'luna_spotlight_archive_posts_per_page', (int) get_option( 'posts_per_page', 24 ) ) );
-			$max_page = max( 1, (int) ceil( max( 0, (int) $target_term->count ) / $effective_per_page ) );
-			$clamped  = min( $page, $max_page );
-			if ( $clamped > 1 ) {
-				$url = user_trailingslashit( trailingslashit( $url ) . $pagination_base . '/' . $clamped, 'paged' );
+			$old_category = get_term( $old_id, 'category' );
+			$old_count = $old_category instanceof \WP_Term ? (int) $old_category->count : 0;
+			$max_page = (int) ceil( min( $old_count, (int) $target_term->count ) / $effective_per_page );
+			if ( $page > $max_page ) {
+				return array( 'action' => '404', 'url' => '', 'status' => 404 );
 			}
+			$url = user_trailingslashit( trailingslashit( $url ) . $pagination_base . '/' . $page, 'paged' );
 		}
 		$url = self::preserve_query_string( $url, $request_uri );
 		if ( self::path_key( $url ) === self::path_key( $request_uri )

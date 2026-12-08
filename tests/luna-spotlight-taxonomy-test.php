@@ -204,7 +204,7 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$post_id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		wp_set_post_categories( $post_id, array( $old_cat_id, $jp_cat_id ) );
 
-		$migration = new SpotlightMigration( 'local' );
+		$migration = new SpotlightMigration();
 		$migration->activate();
 		$this->assertTrue( Spotlight::active() );
 
@@ -215,10 +215,10 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$this->assertSame( 301, $res['status'] );
 		$this->assertSame( home_url( '/spotlight/made-by-google-2026/?utm_source=x' ), $res['url'] );
 
-		// 2. Out-of-range pagination clamps to page 1 in a single hop (no /page/99/ -> /page/1/ hop).
+		// Missing pages are not equivalent to the first page.
 		$paged_res = Spotlight::resolve_legacy_redirect( trailingslashit( $old_path ) . 'page/99/?ref=nav', $old_cat_id, 99, 24 );
-		$this->assertSame( 'redirect', $paged_res['action'] );
-		$this->assertSame( home_url( '/spotlight/made-by-google-2026/?ref=nav' ), $paged_res['url'] );
+		$this->assertSame( '404', $paged_res['action'] );
+		$this->assertSame( 404, $paged_res['status'] );
 
 		// 3. Percent-encoded Japanese slug resolves cleanly.
 		$jp_path = (string) wp_parse_url( get_category_link( $jp_cat_id ), PHP_URL_PATH );
@@ -253,7 +253,7 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		wp_set_post_categories( $draft_only_post, array( $empty_cat ) );
 		wp_set_post_categories( $root_only_post, array( $root_id ) );
 
-		$migration = new SpotlightMigration( 'local' );
+		$migration = new SpotlightMigration();
 
 		// 1. Audit detects root-only post and inventories both children without writes.
 		$audit = $migration->audit();
@@ -374,76 +374,6 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$this->assertSame( 'slate', luna_frontier_spotlight_tone( '#888888' ) );
 		$this->assertContains( luna_frontier_spotlight_tone( '#9e3f84' ), array( 'magenta', 'violet' ) );
 		$this->assertSame( 'brand', luna_frontier_spotlight_tone( '#ff9900' ) );
-	}
-
-	public function test_migration_blocks_production_environment_and_enforces_four_safety_gates(): void {
-		$root_id  = self::factory()->category->create( array( 'slug' => 'spotlight', 'name' => 'SPOTLIGHT' ) );
-		$live_cat = self::factory()->category->create( array( 'slug' => 'prod-gate', 'name' => 'Prod Gate', 'parent' => $root_id ) );
-		$post_id  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		wp_set_post_categories( $post_id, array( $live_cat ) );
-
-		$prod = new SpotlightMigration( 'production' );
-
-		// 1. All write commands blocked by default on production.
-		foreach ( array( 'stage', 'activate', 'rollback' ) as $method ) {
-			try {
-				$prod->$method();
-				$this->fail( "Expected {$method}() to block production without safety gates." );
-			} catch ( RuntimeException $e ) {
-				$this->assertStringContainsString( 'local/development', $e->getMessage() );
-			}
-		}
-
-		// 2. Dry-run remains safe and read-only even on production.
-		$dry = $prod->stage( array(), array( 'dry-run' => true ) );
-		$this->assertTrue( $dry['dry_run'] );
-		$this->assertFalse( Spotlight::active() );
-
-		// 3. Partial flags (wrong host / missing backup / bad token) are rejected.
-		$host   = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
-		$backup = tempnam( sys_get_temp_dir(), 'luna-spot-bak-' );
-		file_put_contents( $backup, "-- sql backup fixture\n" );
-		try {
-			try {
-				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => 'wrong.example' ) );
-				$this->fail( 'Expected mismatched host to fail.' );
-			} catch ( RuntimeException $e ) {
-				$this->assertStringContainsString( '--confirm-host', $e->getMessage() );
-			}
-
-			try {
-				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => $host, 'backup-verified' => '/nonexistent/file.sql' ) );
-				$this->fail( 'Expected missing backup file to fail.' );
-			} catch ( RuntimeException $e ) {
-				$this->assertStringContainsString( '--backup-verified', $e->getMessage() );
-			}
-
-			try {
-				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => $host, 'backup-verified' => $backup, 'confirm-token' => 'deadbeef' ) );
-				$this->fail( 'Expected invalid token to fail.' );
-			} catch ( RuntimeException $e ) {
-				$this->assertStringContainsString( '--confirm-token', $e->getMessage() );
-			}
-
-			// 4. All four matching gates succeed cleanly (stage -> activate -> rollback).
-			$token = SpotlightMigration::production_token( $host, $backup );
-			$gates = array(
-				'allow-production' => true,
-				'confirm-host'     => $host,
-				'backup-verified'  => $backup,
-				'confirm-token'    => $token,
-			);
-			$verify = $prod->activate( array(), $gates );
-			$this->assertTrue( $verify['ok'] );
-			$this->assertTrue( Spotlight::active() );
-
-			$rolled = $prod->rollback( array(), $gates );
-			$this->assertFalse( $rolled['active'] );
-		} finally {
-			if ( is_string( $backup ) && is_file( $backup ) ) {
-				unlink( $backup );
-			}
-		}
 	}
 
 	public function test_engine_guards_against_duplicate_loading_and_preserves_version(): void {
