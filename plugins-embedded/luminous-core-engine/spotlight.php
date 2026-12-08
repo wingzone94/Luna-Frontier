@@ -9,6 +9,7 @@ defined( 'ABSPATH' ) || exit;
 final class Spotlight {
 	const TAX = 'luna_spotlight';
 	const STATE = '_luna_spotlight_state';
+	const PATHS = 'luna_spotlight_legacy_paths_v1';
 	const VERSION = 'luna_spotlight_migration_version';
 
 	public static function active(): bool {
@@ -83,7 +84,7 @@ final class Spotlight {
 
 	public static function sitemap( $args, $taxonomy ) {
 		if ( 'category' === $taxonomy && self::active() ) {
-			$source_ids = array_keys( (array) get_option( 'luna_spotlight_snapshot_v1', array() ) );
+			$source_ids = array_values( (array) get_option( self::PATHS, array() ) );
 			$args['exclude'] = array_unique( array_merge( wp_parse_id_list( $args['exclude'] ?? array() ), $source_ids ) );
 		}
 		if ( self::TAX === $taxonomy ) {
@@ -92,12 +93,29 @@ final class Spotlight {
 		return $args;
 	}
 
+	public static function path_key( string $url ): string {
+		$path = trim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
+		return implode( '/', array_map( static fn( $part ) => rawurlencode( rawurldecode( $part ) ), explode( '/', $path ) ) );
+	}
+
 	public static function redirect_old(): void {
-		if ( ! self::active() || ! is_category() || is_feed() || ! in_array( $_SERVER['REQUEST_METHOD'] ?? '', array( 'GET', 'HEAD' ), true ) ) {
+		if ( ! self::active() || ( ! is_category() && ! is_404() ) || is_feed() || ! in_array( $_SERVER['REQUEST_METHOD'] ?? '', array( 'GET', 'HEAD' ), true ) ) {
 			return;
 		}
-		$old = get_queried_object();
-		$terms = get_terms( array( 'taxonomy' => self::TAX, 'hide_empty' => false, 'meta_key' => '_luna_spotlight_source_category', 'meta_value' => $old->term_id, 'number' => 2 ) );
+		global $wp_rewrite;
+		$path = self::path_key( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) );
+		$page = (int) get_query_var( 'paged' );
+		$pattern = '#/' . preg_quote( $wp_rewrite->pagination_base, '#' ) . '/([1-9][0-9]*)$#D';
+		if ( preg_match( $pattern, $path, $match ) ) {
+			$path = substr( $path, 0, -strlen( $match[0] ) );
+			$page = (int) $match[1];
+		}
+		$paths = get_option( self::PATHS, array() );
+		$old_id = $paths[ $path ] ?? ( is_category() ? get_queried_object_id() : 0 );
+		if ( ! $old_id ) {
+			return;
+		}
+		$terms = get_terms( array( 'taxonomy' => self::TAX, 'hide_empty' => false, 'meta_key' => '_luna_spotlight_source_category', 'meta_value' => $old_id, 'number' => 2 ) );
 		if ( is_wp_error( $terms ) || 1 !== count( $terms ) ) {
 			return;
 		}
@@ -113,9 +131,7 @@ final class Spotlight {
 		if ( is_wp_error( $url ) ) {
 			return;
 		}
-		$page = (int) get_query_var( 'paged' );
 		if ( $page > 1 ) {
-			global $wp_rewrite;
 			$url = user_trailingslashit( trailingslashit( $url ) . $wp_rewrite->pagination_base . '/' . $page, 'paged' );
 		}
 		wp_safe_redirect( $url, 301 );

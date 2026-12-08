@@ -54,12 +54,24 @@ final class SpotlightMigration {
 			return $rows;
 		}
 		$children = self::checked( get_terms( array( 'taxonomy' => 'category', 'child_of' => $root->term_id, 'hide_empty' => false ) ) );
+		$mapped = self::checked( get_terms( array( 'taxonomy' => Spotlight::TAX, 'hide_empty' => false, 'meta_key' => self::SOURCE ) ) );
+		$mapped_ids = array();
+		foreach ( $mapped as $term ) {
+			$id = (int) get_term_meta( $term->term_id, self::SOURCE, true );
+			if ( isset( $mapped_ids[ $id ] ) ) {
+				\WP_CLI::error( 'Multiple terms mapped to category: ' . $id );
+			}
+			$mapped_ids[ $id ] = $term->slug;
+		}
 		$root_only = self::members( $root->term_id, 'category' );
 		foreach ( $children as $term ) {
 			if ( (int) $term->parent !== (int) $root->term_id ) {
 				\WP_CLI::error( 'Unexpected nested category: ' . $term->term_id );
 			}
 			$existing = get_term_by( 'slug', $term->slug, Spotlight::TAX );
+			if ( isset( $mapped_ids[ $term->term_id ] ) && $term->slug !== $mapped_ids[ $term->term_id ] ) {
+				\WP_CLI::error( 'Mapped term slug changed: ' . $term->term_id );
+			}
 			if ( $existing && (int) get_term_meta( $existing->term_id, self::SOURCE, true ) !== (int) $term->term_id ) {
 				\WP_CLI::error( 'Unmapped slug collision: ' . $term->slug );
 			}
@@ -130,6 +142,15 @@ final class SpotlightMigration {
 		if ( ! get_option( 'permalink_structure' ) || get_page_by_path( 'spotlight' ) ) {
 			\WP_CLI::error( 'Pretty permalinks and an unoccupied spotlight page path are required.' );
 		}
+		$paths = array();
+		foreach ( get_option( self::BACKUP, array() ) as $id => $row ) {
+			$path = Spotlight::path_key( $row['url'] );
+			if ( isset( $paths[ $path ] ) ) {
+				\WP_CLI::error( 'Ambiguous legacy URL: ' . $row['url'] );
+			}
+			$paths[ $path ] = (int) $id;
+		}
+		update_option( Spotlight::PATHS, $paths, false );
 		update_option( Spotlight::VERSION, 1, false );
 		unregister_taxonomy( Spotlight::TAX );
 		Spotlight::register();
