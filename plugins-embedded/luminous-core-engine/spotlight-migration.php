@@ -24,6 +24,12 @@ final class SpotlightMigration {
 	}
 
 	private static function snapshot(): array {
+		$parents = self::checked( get_terms( array( 'taxonomy' => 'category', 'hide_empty' => false, 'fields' => 'id=>parent' ) ) );
+		foreach ( $parents as $id => $parent ) {
+			if ( $parent && ! isset( $parents[ $parent ] ) ) {
+				\WP_CLI::error( 'Orphan category: ' . $id );
+			}
+		}
 		$root = get_category_by_slug( 'spotlight' );
 		$rows = array();
 		if ( ! $root ) {
