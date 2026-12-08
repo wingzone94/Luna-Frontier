@@ -204,7 +204,7 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$post_id    = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		wp_set_post_categories( $post_id, array( $old_cat_id, $jp_cat_id ) );
 
-		$migration = new SpotlightMigration();
+		$migration = new SpotlightMigration( 'local' );
 		$migration->activate();
 		$this->assertTrue( Spotlight::active() );
 
@@ -253,7 +253,7 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		wp_set_post_categories( $draft_only_post, array( $empty_cat ) );
 		wp_set_post_categories( $root_only_post, array( $root_id ) );
 
-		$migration = new SpotlightMigration();
+		$migration = new SpotlightMigration( 'local' );
 
 		// 1. Audit detects root-only post and inventories both children without writes.
 		$audit = $migration->audit();
@@ -261,12 +261,6 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$this->assertCount( 2, $audit['rows'] );
 		$this->assertSame( 'published', $audit['rows'][ $live_cat ]['target_state'] );
 		$this->assertSame( 'draft', $audit['rows'][ $empty_cat ]['target_state'] );
-
-		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
-			$this->expectException( RuntimeException::class );
-			$migration->stage();
-			return;
-		}
 
 		// 2. Dry-run makes zero DB writes.
 		$dry = $migration->stage( array(), array( 'dry-run' => true ) );
@@ -380,5 +374,91 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$this->assertSame( 'slate', luna_frontier_spotlight_tone( '#888888' ) );
 		$this->assertContains( luna_frontier_spotlight_tone( '#9e3f84' ), array( 'magenta', 'violet' ) );
 		$this->assertSame( 'brand', luna_frontier_spotlight_tone( '#ff9900' ) );
+	}
+
+	public function test_migration_blocks_production_environment_and_enforces_four_safety_gates(): void {
+		$root_id  = self::factory()->category->create( array( 'slug' => 'spotlight', 'name' => 'SPOTLIGHT' ) );
+		$live_cat = self::factory()->category->create( array( 'slug' => 'prod-gate', 'name' => 'Prod Gate', 'parent' => $root_id ) );
+		$post_id  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		wp_set_post_categories( $post_id, array( $live_cat ) );
+
+		$prod = new SpotlightMigration( 'production' );
+
+		// 1. All write commands blocked by default on production.
+		foreach ( array( 'stage', 'activate', 'rollback' ) as $method ) {
+			try {
+				$prod->$method();
+				$this->fail( "Expected {$method}() to block production without safety gates." );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( 'local/development', $e->getMessage() );
+			}
+		}
+
+		// 2. Dry-run remains safe and read-only even on production.
+		$dry = $prod->stage( array(), array( 'dry-run' => true ) );
+		$this->assertTrue( $dry['dry_run'] );
+		$this->assertFalse( Spotlight::active() );
+
+		// 3. Partial flags (wrong host / missing backup / bad token) are rejected.
+		$host   = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		$backup = tempnam( sys_get_temp_dir(), 'luna-spot-bak-' );
+		file_put_contents( $backup, "-- sql backup fixture\n" );
+		try {
+			try {
+				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => 'wrong.example' ) );
+				$this->fail( 'Expected mismatched host to fail.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( '--confirm-host', $e->getMessage() );
+			}
+
+			try {
+				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => $host, 'backup-verified' => '/nonexistent/file.sql' ) );
+				$this->fail( 'Expected missing backup file to fail.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( '--backup-verified', $e->getMessage() );
+			}
+
+			try {
+				$prod->stage( array(), array( 'allow-production' => true, 'confirm-host' => $host, 'backup-verified' => $backup, 'confirm-token' => 'deadbeef' ) );
+				$this->fail( 'Expected invalid token to fail.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertStringContainsString( '--confirm-token', $e->getMessage() );
+			}
+
+			// 4. All four matching gates succeed cleanly (stage -> activate -> rollback).
+			$token = SpotlightMigration::production_token( $host, $backup );
+			$gates = array(
+				'allow-production' => true,
+				'confirm-host'     => $host,
+				'backup-verified'  => $backup,
+				'confirm-token'    => $token,
+			);
+			$verify = $prod->activate( array(), $gates );
+			$this->assertTrue( $verify['ok'] );
+			$this->assertTrue( Spotlight::active() );
+
+			$rolled = $prod->rollback( array(), $gates );
+			$this->assertFalse( $rolled['active'] );
+		} finally {
+			if ( is_string( $backup ) && is_file( $backup ) ) {
+				unlink( $backup );
+			}
+		}
+	}
+
+	public function test_engine_guards_against_duplicate_loading_and_preserves_version(): void {
+		$this->assertTrue( defined( 'LUMINOUS_CORE_ENGINE_LOADED' ) );
+		$this->assertSame( '1.4.0', LUMINOUS_CORE_ENGINE_VERSION );
+
+		$dir = dirname( __DIR__ ) . '/plugins-embedded/luminous-core-engine';
+		// Re-requiring Engine files (e.g. standalone + embedded overlap) must not fatal or duplicate hooks.
+		include $dir . '/luminous-core-engine.php';
+		include $dir . '/spotlight.php';
+		include $dir . '/spotlight-rest.php';
+		include $dir . '/spotlight-migration.php';
+
+		$this->assertTrue( class_exists( Spotlight::class ) );
+		$this->assertTrue( class_exists( SpotlightMigration::class ) );
+		$this->assertTrue( taxonomy_exists( Spotlight::TAX ) );
 	}
 }

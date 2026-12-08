@@ -47,6 +47,7 @@ for (const fontState of ['loaded', 'missing', 'failed', 'delayed']) {
             await page.waitForTimeout(200);
             assert.equal(await tooltip.isVisible(), true);
             if (fontState === 'delayed') {
+                await control.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
                 const beforeFont = await control.boundingBox();
                 await page.evaluate(() => window.resolveFont([{ status: 'loaded' }]));
                 await page.waitForFunction(() => document.querySelector('#m3-view-toggle').dataset.viewIconReady === 'true');

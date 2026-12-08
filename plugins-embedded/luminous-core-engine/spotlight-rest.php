@@ -5,6 +5,7 @@ namespace LuminousCore\Engine;
 
 defined( 'ABSPATH' ) || exit;
 
+if ( ! class_exists( __NAMESPACE__ . '\\SpotlightRest', false ) ) {
 /** Editorial term IDs, including unpublished collections, are editor-only. */
 final class SpotlightRest extends \WP_REST_Terms_Controller {
 	public function get_items_permissions_check( $request ) {
@@ -28,4 +29,5 @@ final class SpotlightRest extends \WP_REST_Terms_Controller {
 		}
 		return parent::get_item_permissions_check( $request );
 	}
+}
 }

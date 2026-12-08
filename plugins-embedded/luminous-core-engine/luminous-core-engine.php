@@ -19,11 +19,29 @@ namespace LuminousCore\Engine {
 		exit;
 	}
 
-	require_once __DIR__ . '/spotlight.php';
-	if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	if ( defined( 'LUMINOUS_CORE_ENGINE_LOADED' ) || function_exists( 'luminous_core_engine_init' ) ) {
+		return;
+	}
+
+	define( 'LUMINOUS_CORE_ENGINE_LOADED', true );
+	if ( ! defined( 'LUMINOUS_CORE_ENGINE_VERSION' ) ) {
+		define( 'LUMINOUS_CORE_ENGINE_VERSION', '1.4.0' );
+	}
+	if ( ! defined( 'LUMINOUS_CORE_ENGINE_FILE' ) ) {
+		define( 'LUMINOUS_CORE_ENGINE_FILE', __FILE__ );
+	}
+	if ( ! defined( 'LUMINOUS_CORE_ENGINE_DIR' ) ) {
+		define( 'LUMINOUS_CORE_ENGINE_DIR', __DIR__ );
+	}
+
+	if ( is_readable( __DIR__ . '/spotlight.php' ) ) {
+		require_once __DIR__ . '/spotlight.php';
+	}
+	if ( defined( 'WP_CLI' ) && WP_CLI && is_readable( __DIR__ . '/spotlight-migration.php' ) ) {
 		require_once __DIR__ . '/spotlight-migration.php';
 	}
 
+	if ( ! class_exists( __NAMESPACE__ . '\\ArticleMetrics', false ) ) {
 	final class ArticleMetrics {
 
 		public const CHARACTER_COUNT_META_KEY = '_luminous_core_character_count';
@@ -235,31 +253,35 @@ namespace LuminousCore\Engine {
 			);
 		}
 	}
+	}
 
+	if ( ! class_exists( __NAMESPACE__ . '\\SpotlightRepository', false ) ) {
 	final class SpotlightRepository {
 
 		private const CACHE_KEY = 'node_spotlight_categories_cache';
 		private const PARENT_SLUG = 'spotlight';
 
 		public function register_hooks(): void {
-			add_action( 'init', array( Spotlight::class, 'register' ) );
-			add_action( 'template_redirect', array( Spotlight::class, 'protect_archive' ), 0 );
-			add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 1 );
-			add_action( 'pre_get_posts', array( Spotlight::class, 'published_articles' ) );
-			add_filter( 'rest_term_search_query', array( Spotlight::class, 'search_taxonomies' ) );
-			add_filter( 'pre_insert_term', array( Spotlight::class, 'block_legacy_creation' ), 10, 3 );
-			add_filter( 'wp_update_term_parent', array( Spotlight::class, 'block_legacy_reparent' ), 10, 5 );
-			add_filter( 'rest_prepare_post', array( Spotlight::class, 'rest_post' ) );
-			add_filter( 'wp_sitemaps_taxonomies_query_args', array( Spotlight::class, 'sitemap' ), 10, 2 );
-			add_filter( 'manage_edit-' . Spotlight::TAX . '_columns', array( Spotlight::class, 'columns' ) );
-			add_filter( 'manage_' . Spotlight::TAX . '_custom_column', array( Spotlight::class, 'column_value' ), 10, 3 );
-			add_action( Spotlight::TAX . '_add_form_fields', array( Spotlight::class, 'fields' ) );
-			add_action( 'created_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
-			add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
-			add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
-			add_action( 'created_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
-			add_action( 'edited_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
-			add_action( 'delete_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+			if ( class_exists( Spotlight::class ) ) {
+				add_action( 'init', array( Spotlight::class, 'register' ) );
+				add_action( 'template_redirect', array( Spotlight::class, 'protect_archive' ), 0 );
+				add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 1 );
+				add_action( 'pre_get_posts', array( Spotlight::class, 'published_articles' ) );
+				add_filter( 'rest_term_search_query', array( Spotlight::class, 'search_taxonomies' ) );
+				add_filter( 'pre_insert_term', array( Spotlight::class, 'block_legacy_creation' ), 10, 3 );
+				add_filter( 'wp_update_term_parent', array( Spotlight::class, 'block_legacy_reparent' ), 10, 5 );
+				add_filter( 'rest_prepare_post', array( Spotlight::class, 'rest_post' ) );
+				add_filter( 'wp_sitemaps_taxonomies_query_args', array( Spotlight::class, 'sitemap' ), 10, 2 );
+				add_filter( 'manage_edit-' . Spotlight::TAX . '_columns', array( Spotlight::class, 'columns' ) );
+				add_filter( 'manage_' . Spotlight::TAX . '_custom_column', array( Spotlight::class, 'column_value' ), 10, 3 );
+				add_action( Spotlight::TAX . '_add_form_fields', array( Spotlight::class, 'fields' ) );
+				add_action( 'created_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
+				add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
+				add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
+				add_action( 'created_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+				add_action( 'edited_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+				add_action( 'delete_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+			}
 			add_action( 'create_category', array( $this, 'clear_cache' ) );
 			add_action( 'edit_category', array( $this, 'clear_cache' ) );
 			add_action( 'delete_category', array( $this, 'clear_cache' ) );
@@ -274,7 +296,7 @@ namespace LuminousCore\Engine {
 		 * @return array<int, array{name: string, slug: string, url: string, color: string, count: int, description: string}>
 		 */
 		public function get_categories(): array {
-			if ( Spotlight::active() ) {
+			if ( class_exists( Spotlight::class ) && Spotlight::active() ) {
 				return Spotlight::listings();
 			}
 
@@ -360,7 +382,7 @@ namespace LuminousCore\Engine {
 				return;
 			}
 
-			if ( Spotlight::active() ) {
+			if ( class_exists( Spotlight::class ) && Spotlight::active() ) {
 				$terms = get_the_terms( $post_id, Spotlight::TAX );
 				echo esc_html( is_array( $terms ) && array() !== $terms ? implode( '、', wp_list_pluck( $terms, 'name' ) ) : '—' );
 				return;
@@ -381,7 +403,7 @@ namespace LuminousCore\Engine {
 			}
 			?>
 			<style>
-				.column-node_spotlight { width: <?php echo Spotlight::active() ? '11%' : '60px'; ?>; text-align: <?php echo Spotlight::active() ? 'left' : 'center'; ?>; }
+				.column-node_spotlight { width: <?php echo ( class_exists( Spotlight::class ) && Spotlight::active() ) ? '11%' : '60px'; ?>; text-align: <?php echo ( class_exists( Spotlight::class ) && Spotlight::active() ) ? 'left' : 'center'; ?>; }
 				@media screen and (min-width: 783px) {
 					.post-type-post .wp-list-table .column-title { width: 26%; }
 					.post-type-post .wp-list-table .column-author { width: 8%; }
@@ -395,7 +417,9 @@ namespace LuminousCore\Engine {
 			<?php
 		}
 	}
+	}
 
+	if ( ! class_exists( __NAMESPACE__ . '\\PlatformMetadata', false ) ) {
 	final class PlatformMetadata {
 
 		public const META_KEY = '_node_platforms';
@@ -651,7 +675,9 @@ namespace LuminousCore\Engine {
 			return array_values( array_unique( array_intersect( $values, $allowed ) ) );
 		}
 	}
+	}
 
+	if ( ! class_exists( __NAMESPACE__ . '\\AdvancedSearch', false ) ) {
 	final class AdvancedSearch {
 
 		private const MEDIA_TYPES = array( 'image', 'video', 'map', 'youtube', 'sns', 'download' );
@@ -1056,7 +1082,9 @@ namespace LuminousCore\Engine {
 			);
 		}
 	}
+	}
 
+	if ( ! class_exists( __NAMESPACE__ . '\\Plugin', false ) ) {
 	final class Plugin {
 
 		private static bool $booted = false;
@@ -1100,7 +1128,9 @@ namespace LuminousCore\Engine {
 			return self::$advanced_search;
 		}
 	}
+	}
 
+	if ( ! function_exists( __NAMESPACE__ . '\\get_article_metrics' ) ) {
 	/**
 	 * Public API consumed by the Node theme view layer.
 	 *
@@ -1144,6 +1174,7 @@ namespace LuminousCore\Engine {
 	 */
 	function get_search_count_for_params( array $params ): int {
 		return Plugin::advanced_search()->get_count( $params );
+	}
 	}
 }
 

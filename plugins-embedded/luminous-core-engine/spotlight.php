@@ -6,6 +6,7 @@ namespace LuminousCore\Engine;
 
 defined( 'ABSPATH' ) || exit;
 
+if ( ! class_exists( __NAMESPACE__ . '\\Spotlight', false ) ) {
 final class Spotlight {
 	const TAX = 'luna_spotlight';
 	const STATE = '_luna_spotlight_state';
@@ -574,4 +575,5 @@ final class Spotlight {
 		);
 		return $result;
 	}
+}
 }

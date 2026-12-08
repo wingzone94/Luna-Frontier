@@ -252,6 +252,7 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
             const brandTitleColor = getComputedStyle(brandCard.querySelector('h3')).color;
             const brandDescColor = getComputedStyle(brandCard.querySelector('.lf-spotlight-archive__description')).color;
             const brandActionColor = getComputedStyle(brandCard.querySelector('.lf-spotlight-archive__action')).color;
+            const actionRect = brandCard.querySelector('.lf-spotlight-archive__action').getBoundingClientRect();
             const magentaTitleColor = getComputedStyle(magentaCard.querySelector('h3')).color;
             const magentaActionColor = getComputedStyle(magentaCard.querySelector('.lf-spotlight-archive__action')).color;
 
@@ -272,6 +273,7 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
               brandTitleColor,
               brandDescColor,
               brandActionColor,
+              actionHeight: actionRect.height,
               magentaTitleColor,
               magentaActionColor,
               targets,
@@ -289,6 +291,7 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
           assert.ok(contrastRatio(parseRgb(metrics.brandTitleColor), brandBgRgb) >= 4.5, `${engineName} ${theme}: brand title contrast < 4.5`);
           assert.ok(contrastRatio(parseRgb(metrics.brandDescColor), brandBgRgb) >= 4.5, `${engineName} ${theme}: brand desc contrast < 4.5`);
           assert.ok(contrastRatio(parseRgb(metrics.brandActionColor), brandBgRgb) >= 4.5, `${engineName} ${theme}: brand action contrast < 4.5`);
+          assert.ok(metrics.actionHeight <= 32, `${engineName} ${theme} ${viewport.name}: action label wrapped unexpectedly (height=${metrics.actionHeight})`);
           assert.ok(contrastRatio(parseRgb(metrics.magentaTitleColor), magentaBgRgb) >= 4.5, `${engineName} ${theme}: magenta title contrast < 4.5`);
           assert.ok(contrastRatio(parseRgb(metrics.magentaActionColor), magentaBgRgb) >= 4.5, `${engineName} ${theme}: magenta action contrast < 4.5`);
 

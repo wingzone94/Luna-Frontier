@@ -6,12 +6,91 @@ namespace LuminousCore\Engine;
 
 defined( 'ABSPATH' ) || exit;
 
+if ( ! class_exists( __NAMESPACE__ . '\\SpotlightMigration', false ) ) {
 final class SpotlightMigration {
 	public const SOURCE = '_luna_spotlight_source_category';
 	public const BACKUP = 'luna_spotlight_snapshot_v1';
 
 	private bool $locked = false;
 	private string $lock_key = '';
+	private ?string $test_environment = null;
+
+	/**
+	 * @param string|null $test_environment Test-only environment override; ignored outside WP_TESTS_DOMAIN.
+	 */
+	public function __construct( ?string $test_environment = null ) {
+		if ( null !== $test_environment && defined( 'WP_TESTS_DOMAIN' ) && WP_TESTS_DOMAIN ) {
+			$this->test_environment = $test_environment;
+		}
+	}
+
+	public function environment_type(): string {
+		return $this->test_environment ?? wp_get_environment_type();
+	}
+
+	/**
+	 * Compute the deterministic 16-char approval token bound to host, UTC date, and backup filename.
+	 */
+	public static function production_token( string $host, string $backup_path, ?string $utc_date = null ): string {
+		$date = $utc_date ?? gmdate( 'Y-m-d' );
+		return substr( hash( 'sha256', 'luna-spotlight-prod|' . strtolower( trim( $host ) ) . '|' . $date . '|' . basename( $backup_path ) ), 0, 16 );
+	}
+
+	/**
+	 * Enforce environment safety: local/development allowed by default; production/staging require all four explicit gates.
+	 *
+	 * @param array<string, mixed> $assoc_args CLI flags.
+	 */
+	private function assert_write_environment( string $command, array $assoc_args, bool $require_legacy ): void {
+		if ( $require_legacy && Spotlight::active() ) {
+			self::fail( 'Requires an isolated local/development site with legacy reads.' );
+		}
+		$env = $this->environment_type();
+		if ( in_array( $env, array( 'local', 'development' ), true ) ) {
+			return;
+		}
+
+		// Non-local environments are blocked unless ALL four explicit production safety gates are satisfied.
+		if ( empty( $assoc_args['allow-production'] ) ) {
+			self::fail( 'Requires an isolated local/development site' . ( $require_legacy ? ' with legacy reads.' : '.' ) );
+		}
+
+		$expected_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		$confirm_host  = strtolower( trim( (string) ( $assoc_args['confirm-host'] ?? '' ) ) );
+		if ( '' === $expected_host || $confirm_host !== $expected_host ) {
+			self::fail( 'Production gate failed: --confirm-host must exactly match site host (' . $expected_host . ').' );
+		}
+
+		$backup_path = trim( (string) ( $assoc_args['backup-verified'] ?? '' ) );
+		if ( '' === $backup_path || ! is_file( $backup_path ) || ! is_readable( $backup_path ) || (int) filesize( $backup_path ) <= 0 ) {
+			self::fail( 'Production gate failed: --backup-verified must point to an existing, non-empty readable backup file.' );
+		}
+		$mtime = (int) filemtime( $backup_path );
+		if ( $mtime <= 0 || ( time() - $mtime ) > DAY_IN_SECONDS ) {
+			self::fail( 'Production gate failed: backup file must be created within the last 24 hours.' );
+		}
+
+		$provided_token = strtolower( trim( (string) ( $assoc_args['confirm-token'] ?? '' ) ) );
+		$expected_token = self::production_token( $expected_host, $backup_path );
+		if ( '' === $provided_token || ! hash_equals( $expected_token, $provided_token ) ) {
+			self::fail( 'Production gate failed: invalid --confirm-token.' );
+		}
+
+		self::log(
+			wp_json_encode(
+				array(
+					'event'         => 'luna_spotlight_production_gate_passed',
+					'timestamp_utc' => gmdate( 'c' ),
+					'command'       => $command,
+					'environment'   => $env,
+					'host'          => $expected_host,
+					'backup_file'   => basename( $backup_path ),
+					'backup_bytes'  => (int) filesize( $backup_path ),
+				),
+				JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+			)
+		);
+	}
 
 	private static function fail( string $message ): never {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
@@ -240,8 +319,12 @@ final class SpotlightMigration {
 		$dry_run = ! empty( $assoc_args['dry-run'] );
 		$refresh = ! empty( $assoc_args['refresh-snapshot'] );
 
-		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) || Spotlight::active() ) {
-			self::fail( 'Requires an isolated local/development site with legacy reads.' );
+		if ( $dry_run ) {
+			if ( Spotlight::active() ) {
+				self::fail( 'Requires legacy reads to preview staging.' );
+			}
+		} else {
+			$this->assert_write_environment( 'stage', $assoc_args, true );
 		}
 
 		$rows    = self::snapshot();
@@ -380,8 +463,12 @@ final class SpotlightMigration {
 		unset( $args );
 		$dry_run = ! empty( $assoc_args['dry-run'] );
 
-		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) || Spotlight::active() ) {
-			self::fail( 'Requires an isolated local/development site with legacy reads.' );
+		if ( $dry_run ) {
+			if ( Spotlight::active() ) {
+				self::fail( 'Requires legacy reads to preview activation.' );
+			}
+		} else {
+			$this->assert_write_environment( 'activate', $assoc_args, true );
 		}
 		if ( ! get_option( 'permalink_structure' ) || get_page_by_path( 'spotlight' ) ) {
 			self::fail( 'Pretty permalinks and an unoccupied spotlight page path are required.' );
@@ -533,14 +620,18 @@ final class SpotlightMigration {
 	/**
 	 * Restore legacy reads, keeping both sets of relationships for inspection.
 	 *
+	 * ## OPTIONS
+	 *
+	 * [--allow-production]
+	 * : Explicit opt-in required on non-local environments (with --confirm-host, --backup-verified, --confirm-token).
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp luna spotlight rollback
 	 */
-	public function rollback(): array {
-		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
-			self::fail( 'Requires an isolated local/development site.' );
-		}
+	public function rollback( array $args = array(), array $assoc_args = array() ): array {
+		unset( $args );
+		$this->assert_write_environment( 'rollback', $assoc_args, false );
 		$acquired = $this->lock();
 		try {
 			delete_option( Spotlight::VERSION );
@@ -557,7 +648,9 @@ final class SpotlightMigration {
 		}
 	}
 }
+}
 
-if ( defined( 'WP_CLI' ) && WP_CLI ) {
+if ( defined( 'WP_CLI' ) && WP_CLI && ! defined( 'LUMINOUS_CORE_SPOTLIGHT_CLI_REGISTERED' ) ) {
+	define( 'LUMINOUS_CORE_SPOTLIGHT_CLI_REGISTERED', true );
 	\WP_CLI::add_command( 'luna spotlight', SpotlightMigration::class );
 }

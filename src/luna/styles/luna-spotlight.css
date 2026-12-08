@@ -466,12 +466,17 @@ body.lf-theme .lf-spotlight-archive__meta {
 	color: var(--md-sys-color-on-surface-variant);
 }
 
+body.lf-theme .lf-spotlight-archive__count {
+	white-space: nowrap;
+}
+
 body.lf-theme .lf-spotlight-archive__action {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
 	font-weight: 700;
 	color: var(--lf-spot-accent);
+	white-space: nowrap;
 }
 
 body.lf-theme .lf-spotlight-archive__link:hover .lf-spotlight-archive__action {
