@@ -124,13 +124,18 @@ if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url )
 				<?php if ( ! empty( $lf_spotlight ) ) : ?>
 				<ul class="lf-topic-nav__features" aria-label="特集">
 					<?php foreach ( array_slice( $lf_spotlight, 0, 4 ) as $lf_feature ) : ?>
-						<?php $lf_feature_current = '' !== (string) ( $lf_feature['slug'] ?? '' ) && ( isset( $lf_feature['state'] ) ? is_tax( 'luna_spotlight', $lf_feature['slug'] ) : is_category( (string) $lf_feature['slug'] ) ); ?>
-						<li class="lf-topic-nav__item<?php echo $lf_feature_current ? ' is-current' : ''; ?>">
+						<?php
+						$lf_feature_current = '' !== (string) ( $lf_feature['slug'] ?? '' ) && ( isset( $lf_feature['state'] ) ? is_tax( 'luna_spotlight', $lf_feature['slug'] ) : is_category( (string) $lf_feature['slug'] ) );
+						$lf_feature_accent  = sanitize_hex_color( (string) ( $lf_feature['color'] ?? '' ) ) ?: '';
+						$lf_feature_tone    = function_exists( 'luna_frontier_spotlight_tone' ) ? luna_frontier_spotlight_tone( $lf_feature_accent ) : 'brand';
+						$lf_feature_home    = isset( $lf_feature['state'] ) && is_front_page() && ! get_query_var( 'node_spotlight' ) && ! get_query_var( 'node_all_articles' );
+						?>
+						<li class="lf-topic-nav__item<?php echo $lf_feature_current ? ' is-current' : ''; ?>"<?php echo $lf_feature_home ? ' data-tone="' . esc_attr( $lf_feature_tone ) . '"' : ''; ?>>
 							<a href="<?php echo esc_url( (string) $lf_feature['url'] ); ?>"<?php echo $lf_feature_current ? ' aria-current="page"' : ''; ?>>
 								<span class="material-symbols-outlined lf-topic-nav__icon" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>
 								<span class="lf-topic-nav__label"><?php echo esc_html( (string) $lf_feature['name'] ); ?></span>
-								<?php if ( isset( $lf_feature['state'] ) && is_front_page() ) : ?>
-									<small>掲載中 · <?php echo esc_html( number_format_i18n( $lf_feature['count'] ) ); ?>件</small>
+								<?php if ( $lf_feature_home ) : ?>
+									<small class="lf-topic-nav__feature-meta">掲載中 · <?php echo esc_html( number_format_i18n( (int) ( $lf_feature['count'] ?? 0 ) ) ); ?>件</small>
 								<?php endif; ?>
 							</a>
 						</li>
@@ -138,7 +143,8 @@ if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url )
 				</ul>
 				<?php endif; ?>
 				<?php if ( '' !== $lf_spotlight_url ) : ?>
-					<a class="lf-topic-nav__past" href="<?php echo esc_url( $lf_spotlight_url ); ?>">
+					<?php $lf_spotlight_catalog_current = (bool) get_query_var( 'node_spotlight' ); ?>
+					<a class="lf-topic-nav__past<?php echo $lf_spotlight_catalog_current ? ' is-current' : ''; ?>" href="<?php echo esc_url( $lf_spotlight_url ); ?>"<?php echo $lf_spotlight_catalog_current ? ' aria-current="page"' : ''; ?>>
 						<?php esc_html_e( 'すべての特集', 'node' ); ?>
 					</a>
 				<?php endif; ?>

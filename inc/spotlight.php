@@ -27,6 +27,63 @@ function node_get_spotlight_categories(): array {
 }
 
 
+/**
+ * Map a sanitized SPOTLIGHT hex accent color to a cross-browser, strict-CSP-safe Material 3 tonal bucket.
+ */
+function luna_frontier_spotlight_tone( string $color ): string {
+	$hex = sanitize_hex_color( $color );
+	if ( ! $hex ) {
+		return 'brand';
+	}
+	if ( ! function_exists( 'luna_frontier_hex_to_rgb' ) || ! function_exists( 'luna_frontier_rgb_to_oklch' ) ) {
+		return 'brand';
+	}
+	$rgb = luna_frontier_hex_to_rgb( $hex );
+	if ( null === $rgb ) {
+		return 'brand';
+	}
+	$oklch  = luna_frontier_rgb_to_oklch( $rgb );
+	$chroma = (float) ( $oklch['c'] ?? 0.0 );
+	$hue    = fmod( (float) ( $oklch['h'] ?? 0.0 ) + 360.0, 360.0 );
+	if ( $chroma < 0.03 ) {
+		return 'slate';
+	}
+	if ( $hue < 25.0 || $hue >= 345.0 ) {
+		return 'crimson';
+	}
+	if ( $hue < 50.0 ) {
+		return 'coral';
+	}
+	if ( $hue < 80.0 ) {
+		return 'brand';
+	}
+	if ( $hue < 110.0 ) {
+		return 'amber';
+	}
+	if ( $hue < 140.0 ) {
+		return 'olive';
+	}
+	if ( $hue < 170.0 ) {
+		return 'emerald';
+	}
+	if ( $hue < 205.0 ) {
+		return 'teal';
+	}
+	if ( $hue < 235.0 ) {
+		return 'cyan';
+	}
+	if ( $hue < 265.0 ) {
+		return 'cobalt';
+	}
+	if ( $hue < 290.0 ) {
+		return 'indigo';
+	}
+	if ( $hue < 320.0 ) {
+		return 'violet';
+	}
+	return 'magenta';
+}
+
 /** Shared feature links on article and Library pages. */
 function luna_frontier_related_spotlights( int $post_id ): void {
 	if ( ! is_callable( array( \LuminousCore\Engine\Spotlight::class, 'related' ) ) ) {
@@ -36,17 +93,29 @@ function luna_frontier_related_spotlights( int $post_id ): void {
 	if ( ! $terms ) {
 		return;
 	}
+	$heading_id = 'lf-related-spotlights-' . $post_id;
 	?>
-	<nav aria-label="<?php esc_attr_e( '関連する特集', 'node' ); ?>">
-		<h2>SPOTLIGHT</h2>
-		<ul>
+	<nav class="lf-related-spotlights" aria-labelledby="<?php echo esc_attr( $heading_id ); ?>">
+		<div class="lf-related-spotlights__header">
+			<span class="lf-related-spotlights__eyebrow">SPOTLIGHT</span>
+			<h2 id="<?php echo esc_attr( $heading_id ); ?>" class="lf-related-spotlights__title"><?php esc_html_e( '関連する特集', 'node' ); ?></h2>
+		</div>
+		<ul class="lf-related-spotlights__list">
 			<?php foreach ( $terms as $term ) :
 				$url = get_term_link( $term );
 				if ( is_wp_error( $url ) ) {
 					continue;
 				}
+				$icon  = \LuminousCore\Engine\Spotlight::sanitize_icon( get_term_meta( $term->term_id, '_luna_spotlight_icon', true ) ) ?: 'local_fire_department';
+				$state = 'archived' === get_term_meta( $term->term_id, \LuminousCore\Engine\Spotlight::STATE, true ) ? 'アーカイブ済み' : '掲載中';
 				?>
-				<li><a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $term->name ); ?></a></li>
+				<li class="lf-related-spotlights__item">
+					<a class="lf-related-spotlights__link" href="<?php echo esc_url( $url ); ?>">
+						<span class="material-symbols-outlined lf-related-spotlights__icon" data-icon="<?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span>
+						<span class="lf-related-spotlights__label"><?php echo esc_html( $term->name ); ?></span>
+						<span class="lf-related-spotlights__meta"><?php echo esc_html( $state ); ?></span>
+					</a>
+				</li>
 			<?php endforeach; ?>
 		</ul>
 	</nav>

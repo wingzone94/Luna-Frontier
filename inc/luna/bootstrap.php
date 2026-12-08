@@ -219,9 +219,18 @@ function luna_frontier_register_menus(): void {
 }
 add_action( 'after_setup_theme', 'luna_frontier_register_menus', 20 );
 
-/** Include the editorial home icons in the existing font subset. */
+/** Include the editorial home and active SPOTLIGHT icons in the existing font subset. */
 function luna_frontier_home_icon_names( array $names ): array {
-	return array_merge( $names, array( 'star', 'label' ) );
+	$extra = array( 'star', 'label', 'local_fire_department', 'arrow_forward', 'shelves' );
+	if ( function_exists( 'node_get_spotlight_categories' ) ) {
+		foreach ( node_get_spotlight_categories() as $feature ) {
+			$icon = isset( $feature['icon'] ) && is_string( $feature['icon'] ) ? $feature['icon'] : '';
+			if ( '' !== $icon && 1 === preg_match( '/^[a-z0-9_]{1,64}$/D', $icon ) ) {
+				$extra[] = $icon;
+			}
+		}
+	}
+	return array_values( array_unique( array_merge( $names, $extra ) ) );
 }
 add_filter( 'node_icon_font_names', 'luna_frontier_home_icon_names' );
 
@@ -230,7 +239,11 @@ add_filter( 'node_icon_font_names', 'luna_frontier_home_icon_names' );
 function luna_frontier_spotlight_lead_order( $orderby, $query ) {
 	if ( $query->is_main_query() && $query->is_tax( 'luna_spotlight' ) ) {
 		$term = $query->get_queried_object();
-		$lead = $term instanceof WP_Term ? absint( get_term_meta( $term->term_id, '_luna_spotlight_main', true ) ) : 0;
+		$lead = $term instanceof WP_Term
+			? ( is_callable( array( \LuminousCore\Engine\Spotlight::class, 'main_post_id' ) )
+				? \LuminousCore\Engine\Spotlight::main_post_id( (int) $term->term_id )
+				: absint( get_term_meta( $term->term_id, '_luna_spotlight_main', true ) ) )
+			: 0;
 		if ( $lead ) {
 			global $wpdb;
 			return $wpdb->prepare( "({$wpdb->posts}.ID = %d) DESC", $lead ) . ( $orderby ? ', ' . $orderby : '' );

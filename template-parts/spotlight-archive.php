@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $lf_features = function_exists( 'node_get_spotlight_categories' ) ? node_get_spotlight_categories() : array();
-$lf_groups = array();
+$lf_groups   = array();
 foreach ( $lf_features as $lf_feature ) {
 	$lf_groups[ $lf_feature['state'] ?? 'published' ][] = $lf_feature;
 }
@@ -36,29 +36,42 @@ get_header();
 				if ( empty( $lf_groups[ $lf_state ] ) ) {
 					continue;
 				}
+				$lf_section_id  = 'lf-spotlight-section-' . $lf_state;
+				$lf_state_label = 'archived' === $lf_state ? __( 'アーカイブ済み', 'node' ) : __( '掲載中', 'node' );
 				?>
-			<section class="lf-spotlight-archive__collection">
+			<section class="lf-spotlight-archive__collection" aria-labelledby="<?php echo esc_attr( $lf_section_id ); ?>">
 				<div class="lf-spotlight-archive__section-header">
-					<h2><?php echo esc_html( $lf_heading ); ?></h2>
+					<h2 id="<?php echo esc_attr( $lf_section_id ); ?>"><?php echo esc_html( $lf_heading ); ?></h2>
 					<p><?php esc_html_e( 'テーマから探す', 'node' ); ?></p>
 				</div>
 				<div class="lf-spotlight-archive__grid">
 		<?php foreach ( $lf_groups[ $lf_state ] as $lf_index => $lf_feature ) : ?>
 			<?php
 			$lf_description = trim( wp_strip_all_tags( (string) ( $lf_feature['description'] ?? '' ) ) );
+			$lf_accent      = sanitize_hex_color( (string) ( $lf_feature['color'] ?? '' ) ) ?: '';
+			$lf_tone        = function_exists( 'luna_frontier_spotlight_tone' ) ? luna_frontier_spotlight_tone( $lf_accent ) : 'brand';
+			$lf_icon        = isset( $lf_feature['icon'] ) && is_string( $lf_feature['icon'] ) && '' !== $lf_feature['icon']
+				? $lf_feature['icon']
+				: 'local_fire_department';
+			$lf_title_id    = 'lf-spotlight-feature-' . $lf_state . '-' . $lf_index;
 			?>
-
-
-			<article class="lf-spotlight-archive__feature" data-accent="<?php echo esc_attr( sanitize_hex_color( $lf_feature['color'] ?? '' ) ?: '' ); ?>">
-				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( $lf_feature['url'] ); ?>" aria-labelledby="lf-spotlight-feature-<?php echo esc_attr( $lf_state . '-' . $lf_index ); ?>">
+			<article class="lf-spotlight-archive__feature" data-tone="<?php echo esc_attr( $lf_tone ); ?>" data-accent="<?php echo esc_attr( $lf_accent ); ?>">
+				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( (string) $lf_feature['url'] ); ?>" aria-labelledby="<?php echo esc_attr( $lf_title_id ); ?>">
 					<div class="lf-spotlight-archive__text">
-						<span class="material-symbols-outlined" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>
-						<h3 id="lf-spotlight-feature-<?php echo esc_attr( $lf_state . '-' . $lf_index ); ?>"><?php echo esc_html( $lf_feature['name'] ); ?></h3>
+						<div class="lf-spotlight-archive__card-top">
+							<span class="lf-spotlight-archive__icon-chip" aria-hidden="true">
+								<span class="material-symbols-outlined" data-icon="<?php echo esc_attr( $lf_icon ); ?>" aria-hidden="true"></span>
+							</span>
+							<span class="lf-spotlight-status<?php echo 'archived' === $lf_state ? ' lf-spotlight-status--archived' : ''; ?>">
+								<?php echo esc_html( $lf_state_label ); ?>
+							</span>
+						</div>
+						<h3 id="<?php echo esc_attr( $lf_title_id ); ?>"><?php echo esc_html( (string) $lf_feature['name'] ); ?></h3>
 						<?php if ( '' !== $lf_description ) : ?>
 							<p class="lf-spotlight-archive__description"><?php echo esc_html( $lf_description ); ?></p>
 						<?php endif; ?>
 						<div class="lf-spotlight-archive__meta">
-							<span><?php
+							<span class="lf-spotlight-archive__count"><?php
 								/* translators: %s: number of posts in the feature. */
 								printf( esc_html__( '%s件の記事', 'node' ), esc_html( number_format_i18n( (int) ( $lf_feature['count'] ?? 0 ) ) ) );
 							?></span>

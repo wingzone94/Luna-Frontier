@@ -248,6 +248,7 @@ namespace LuminousCore\Engine {
 			add_action( 'pre_get_posts', array( Spotlight::class, 'published_articles' ) );
 			add_filter( 'rest_term_search_query', array( Spotlight::class, 'search_taxonomies' ) );
 			add_filter( 'pre_insert_term', array( Spotlight::class, 'block_legacy_creation' ), 10, 3 );
+			add_filter( 'wp_update_term_parent', array( Spotlight::class, 'block_legacy_reparent' ), 10, 5 );
 			add_filter( 'rest_prepare_post', array( Spotlight::class, 'rest_post' ) );
 			add_filter( 'wp_sitemaps_taxonomies_query_args', array( Spotlight::class, 'sitemap' ), 10, 2 );
 			add_filter( 'manage_edit-' . Spotlight::TAX . '_columns', array( Spotlight::class, 'columns' ) );
@@ -256,6 +257,9 @@ namespace LuminousCore\Engine {
 			add_action( 'created_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
 			add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
 			add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
+			add_action( 'created_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+			add_action( 'edited_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
+			add_action( 'delete_' . Spotlight::TAX, array( $this, 'clear_cache' ) );
 			add_action( 'create_category', array( $this, 'clear_cache' ) );
 			add_action( 'edit_category', array( $this, 'clear_cache' ) );
 			add_action( 'delete_category', array( $this, 'clear_cache' ) );
@@ -358,7 +362,7 @@ namespace LuminousCore\Engine {
 
 			if ( Spotlight::active() ) {
 				$terms = get_the_terms( $post_id, Spotlight::TAX );
-				echo esc_html( is_array( $terms ) ? implode( '、', wp_list_pluck( $terms, 'name' ) ) : '—' );
+				echo esc_html( is_array( $terms ) && array() !== $terms ? implode( '、', wp_list_pluck( $terms, 'name' ) ) : '—' );
 				return;
 			}
 			if ( has_category( self::PARENT_SLUG, $post_id ) ) {
@@ -377,7 +381,7 @@ namespace LuminousCore\Engine {
 			}
 			?>
 			<style>
-				.column-node_spotlight { width: 60px; text-align: center; }
+				.column-node_spotlight { width: <?php echo Spotlight::active() ? '11%' : '60px'; ?>; text-align: <?php echo Spotlight::active() ? 'left' : 'center'; ?>; }
 				@media screen and (min-width: 783px) {
 					.post-type-post .wp-list-table .column-title { width: 26%; }
 					.post-type-post .wp-list-table .column-author { width: 8%; }
