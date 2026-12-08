@@ -58,6 +58,23 @@ final class Spotlight {
 		return $response;
 	}
 
+	public static function search_taxonomies( $args ) {
+		if ( ! current_user_can( 'manage_categories' ) ) {
+			$args['taxonomy'] = array_diff( (array) $args['taxonomy'], array( self::TAX ) );
+		}
+		return $args;
+	}
+
+	public static function block_legacy_creation( $term, $taxonomy, $args ) {
+		if ( 'category' === $taxonomy && self::active() && ! empty( $args['parent'] ) ) {
+			$root = get_category_by_slug( 'spotlight' );
+			if ( $root && ( (int) $args['parent'] === $root->term_id || term_is_ancestor_of( $root, (int) $args['parent'], 'category' ) ) ) {
+				return new \WP_Error( 'luna_spotlight_category', '特集はSPOTLIGHTから作成してください。' );
+			}
+		}
+		return $term;
+	}
+
 	public static function sitemap( $args, $taxonomy ) {
 		if ( self::TAX === $taxonomy ) {
 			$args['meta_query'][] = array( 'key' => self::STATE, 'value' => array( 'published', 'archived' ), 'compare' => 'IN' );
