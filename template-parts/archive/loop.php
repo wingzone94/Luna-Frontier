@@ -37,14 +37,18 @@ if ( false !== strpos( $list_class, 'm3-post-grid--2col-list' ) ) {
 					$card_args = array(
 						'card_class' => 'card-standard',
 					);
-					if ( ! is_paged() && get_the_ID() === ( $args['spotlight_main'] ?? 0 ) ) {
+					$is_lead = ! is_paged() && get_the_ID() === ( $args['spotlight_main'] ?? 0 );
+					if ( $is_lead ) {
 						$card_args['card_class'] = 'card-featured';
-						echo '<h2>' . esc_html__( 'メイン記事', 'node' ) . '</h2>';
+						echo '<section class="lf-spotlight-lead"><h2>' . esc_html__( 'メイン記事', 'node' ) . '</h2>';
 					}
 					if ( $featured_first && $wp_query->current_post < 4 && ! is_paged() ) {
 						$card_args['card_class'] = 'card-featured';
 					}
 					get_template_part( $card_template, null, $card_args );
+					if ( $is_lead ) {
+						echo '</section>';
+					}
 				endwhile;
 				?>
 			</div>

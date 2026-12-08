@@ -23,6 +23,12 @@ final class Spotlight {
 			'post',
 			array(
 				'label'              => 'SPOTLIGHT',
+				'labels'             => array(
+					'name' => 'SPOTLIGHT', 'singular_name' => '特集', 'menu_name' => 'SPOTLIGHT',
+					'search_items' => '特集を検索', 'all_items' => 'SPOTLIGHT一覧', 'edit_item' => '特集を編集',
+					'add_new_item' => '特集を追加', 'update_item' => '特集を更新', 'view_item' => '特集を表示',
+					'not_found' => '特集が見つかりません', 'add_or_remove_items' => '特集を追加または削除',
+				),
 				'public'             => self::active(),
 				'show_ui'            => true,
 				'show_in_rest'       => true,

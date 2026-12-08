@@ -267,11 +267,6 @@ body.lf-theme .lf-topic-nav .material-symbols-outlined {
 	flex: 0 0 auto;
 }
 
-/* The integrated links replace the duplicate home feature section. */
-body.lf-theme:has(.lf-topic-nav__group--spotlight) .special-features {
-	display: none;
-}
-
 @media (max-width: 1000px) {
 	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav__inner {
 		flex-direction: column;
@@ -542,4 +537,17 @@ body.home.lf-theme .lf-topic-nav__features a:has(small) {
 	border-radius: var(--lf-shape-paper);
 	background: var(--md-sys-color-surface-container);
 	color: var(--md-sys-color-on-surface);
+}
+
+body.home.lf-theme .lf-topic-nav__features:has(small) {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+	overflow: visible;
+	max-inline-size: 64rem;
+	flex: 1;
+}
+body.home.lf-theme .lf-topic-nav__features:has(small) a {
+	flex-wrap: wrap;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }

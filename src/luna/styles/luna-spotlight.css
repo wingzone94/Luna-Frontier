@@ -195,3 +195,7 @@ body.lf-theme .lf-spotlight-heading {
 	color: var(--md-sys-color-on-surface);
 	overflow-wrap: anywhere;
 }
+
+.lf-spotlight-lead {
+	grid-column: 1 / -1;
+}
