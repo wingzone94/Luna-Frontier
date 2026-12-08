@@ -69,70 +69,10 @@ body.lf-theme .lf-spotlight-archive__link {
 }
 
 
-body.lf-theme .lf-spotlight-archive__media {
-	block-size: clamp(140px, 14vw, 180px);
-	overflow: hidden;
-	background: var(--md-sys-color-surface-container);
-}
-
-
-body.lf-theme .lf-spotlight-archive__media img {
-	display: block;
-	inline-size: 100%;
-	block-size: 100%;
-	object-fit: contain;
-}
-
-/* A typographic cover keeps image-less features intentional, without fake photos. */
-body.lf-theme .lf-spotlight-archive__cover {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 8px;
-	min-block-size: 100%;
-	box-sizing: border-box;
-	padding: 16px;
-	border-inline-start: 4px solid var(--lf-brand);
-	color: var(--lf-spotlight-ink);
-}
-
-body.lf-theme .lf-spotlight-archive__cover-icon {
-	font-size: 24px;
-	color: var(--lf-spotlight-accent);
-}
-
-body.lf-theme .lf-spotlight-archive__cover-name {
-	font-size: clamp(1rem, 1.5vw, 1.25rem);
-	font-weight: 700;
-	line-height: 1.5;
-	overflow-wrap: anywhere;
-}
-
-body.lf-theme .lf-spotlight-archive__cover-label {
-	font-size: 10px;
-	letter-spacing: 0.1em;
-	color: var(--lf-spotlight-muted);
-}
-
-body.lf-theme .lf-spotlight-archive__media--cover {
-	block-size: auto;
-	min-block-size: 140px;
-}
-
 body.lf-theme .lf-spotlight-archive__text {
 	min-inline-size: 0;
-	padding-block: 12px 16px;
+	padding: 16px;
 	overflow-wrap: anywhere;
-}
-
-body.lf-theme .lf-spotlight-archive__kicker {
-	margin: 0 0 6px;
-	padding-inline-start: 10px;
-	border-inline-start: 3px solid var(--lf-brand);
-	font-size: 13px;
-	line-height: 1.4;
-	color: var(--lf-spotlight-muted);
 }
 
 body.lf-theme .lf-spotlight-archive__text :is(h2, h3) {
@@ -202,7 +142,8 @@ body.lf-theme .lf-spotlight-archive__grid {
 
 body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__feature {
 	min-inline-size: 0;
-	border-block-end: 1px solid var(--md-sys-color-outline-variant);
+	background: var(--md-sys-color-surface-container);
+	border-radius: 12px;
 }
 
 body.lf-theme .lf-spotlight-archive__link:hover .lf-spotlight-archive__action {
@@ -243,32 +184,4 @@ body.lf-theme .lf-spotlight-archive__empty a {
 		margin-block-start: 0;
 	}
 
-
-	body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__link {
-		display: grid;
-		grid-template-columns: 88px minmax(0, 1fr);
-		align-items: start;
-		gap: 12px;
-		padding-block-end: 12px;
-	}
-
-	body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__media {
-		block-size: 88px;
-		min-block-size: 0;
-	}
-
-	body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__cover {
-		justify-content: center;
-		align-items: center;
-		block-size: 100%;
-		padding: 8px;
-	}
-
-	body.lf-theme .lf-spotlight-archive__grid :is(.lf-spotlight-archive__cover-name, .lf-spotlight-archive__cover-label) {
-		display: none;
-	}
-
-	body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__text {
-		padding: 0;
-	}
 }

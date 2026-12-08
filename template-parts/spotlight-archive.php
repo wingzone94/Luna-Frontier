@@ -37,38 +37,14 @@ get_header();
 				<div class="lf-spotlight-archive__grid">
 		<?php foreach ( $lf_features as $lf_index => $lf_feature ) : ?>
 			<?php
-			$lf_first        = 0 === $lf_index;
-			$lf_image_id    = luna_frontier_spotlight_image_id( $lf_feature );
-			$lf_image       = $lf_image_id ? wp_get_attachment_image(
-				$lf_image_id,
-				'large',
-				false,
-				array(
-					'alt'           => '',
-					'loading'       => $lf_first ? 'eager' : 'lazy',
-					'fetchpriority' => $lf_first ? 'high' : 'auto',
-					'sizes'         => '(max-width: 760px) 100vw, 700px',
-				)
-			) : '';
 			$lf_description = trim( wp_strip_all_tags( (string) ( $lf_feature['description'] ?? '' ) ) );
 			?>
 
 
 			<article class="lf-spotlight-archive__feature">
 				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( $lf_feature['url'] ); ?>" aria-labelledby="lf-spotlight-feature-<?php echo esc_attr( (string) $lf_index ); ?>">
-					<div class="lf-spotlight-archive__media<?php echo $lf_image ? '' : ' lf-spotlight-archive__media--cover'; ?>">
-						<?php if ( $lf_image ) : ?>
-							<?php echo $lf_image; // WordPress generates escaped attachment markup. ?>
-						<?php else : ?>
-							<div class="lf-spotlight-archive__cover" aria-hidden="true">
-								<span class="lf-spotlight-archive__cover-icon material-symbols-outlined" data-icon="local_fire_department"></span>
-								<span class="lf-spotlight-archive__cover-name"><?php echo esc_html( $lf_feature['name'] ); ?></span>
-								<span class="lf-spotlight-archive__cover-label">LUMINOUS CORE / SPOTLIGHT</span>
-							</div>
-						<?php endif; ?>
-					</div>
 					<div class="lf-spotlight-archive__text">
-						<p class="lf-spotlight-archive__kicker"><?php esc_html_e( '特集', 'node' ); ?></p>
+						<span class="material-symbols-outlined" data-icon="local_fire_department" aria-hidden="true"></span>
 						<h3 id="lf-spotlight-feature-<?php echo esc_attr( (string) $lf_index ); ?>"><?php echo esc_html( $lf_feature['name'] ); ?></h3>
 						<?php if ( '' !== $lf_description ) : ?>
 							<p class="lf-spotlight-archive__description"><?php echo esc_html( $lf_description ); ?></p>

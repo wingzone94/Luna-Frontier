@@ -199,31 +199,6 @@ function luna_frontier_spotlight_template( string $template ): string {
 }
 add_filter( 'template_include', 'luna_frontier_spotlight_template', 100 );
 
-/** Use a published article's cover from the same feature, never an unrelated image. */
-function luna_frontier_spotlight_image_id( array $feature ): int {
-	$term = get_term_by( 'slug', (string) ( $feature['slug'] ?? '' ), 'category' );
-	if ( ! $term instanceof WP_Term ) {
-		return 0;
-	}
-	$posts = get_posts(
-		array(
-			'category'       => $term->term_id,
-			'post_status'    => 'publish',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			'meta_query'     => array(
-				array(
-					'key'     => '_thumbnail_id',
-					'value'   => 0,
-					'compare' => '>',
-					'type'    => 'NUMERIC',
-				),
-			),
-		)
-	);
-	return $posts ? (int) get_post_thumbnail_id( $posts[0] ) : 0;
-}
-
 /** All-articles keeps the Node 1.3.2 content presentation, including pagination. */
 function luna_frontier_is_legacy_archive(): bool {
 	return (bool) get_query_var( 'node_all_articles' );
