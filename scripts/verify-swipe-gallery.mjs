@@ -10,6 +10,7 @@ import { chromium, webkit, firefox } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const ROOT = resolve(process.cwd());
 const ARTIFACT_DIR = process.env.LF_SCREENSHOT_DIR || resolve(ROOT, 'test-results/swipe-gallery');
@@ -179,7 +180,13 @@ async function runSuiteOnBrowser(browserType, name) {
 
 		// B: Per-slide spoiler reveal, independence across slides, re-hide, and swipe mis-trigger prevention
 		await gB.locator('.lf-sg-dot').nth(1).click();
-		await page.waitForTimeout(350);
+		const galleryTrack = await gB.locator('.lf-sg-track').elementHandle();
+		await page.waitForFunction((track) => {
+			const slide = track.querySelectorAll('.lf-sg-slide')[1];
+			const status = track.closest('[data-lf-swipe-gallery]').querySelector('.lf-sg-live');
+			return Math.abs(track.scrollLeft - slide.offsetLeft) <= 1 &&
+				status.textContent.startsWith('2 / 3 ');
+		}, galleryTrack, { timeout: 5000 });
 		const slideB2 = gB.locator('.lf-sg-slide').nth(1);
 		const slideB3 = gB.locator('.lf-sg-slide').nth(2);
 		assert((await slideB2.getAttribute('data-lf-revealed')) === 'false', `${name}: slide B2 starts locked`);
@@ -193,7 +200,6 @@ async function runSuiteOnBrowser(browserType, name) {
 		await page.mouse.down();
 		await page.mouse.move(boxB2.x + boxB2.width / 2 - 40, boxB2.y + boxB2.height / 2, { steps: 4 });
 		await page.mouse.up();
-		await page.waitForTimeout(100);
 		assert((await slideB2.getAttribute('data-lf-revealed')) === 'false', `${name}: swipe drag did NOT accidentally reveal spoiler`);
 
 		// Explicit click reveals ONLY slide B2, NOT slide B3
@@ -272,16 +278,25 @@ async function runSuiteOnBrowser(browserType, name) {
 		const noJsImg = noJsPage.locator('[data-lf-image-spoiler="true"]').first();
 		const blurBefore = await noJsImg.locator('.lf-image-spoiler__media').evaluate((el) => getComputedStyle(el).filter);
 		assert(blurBefore.includes('blur('), `${name}: No-JS spoiler is blurred initially (${blurBefore})`);
-		// Open native <details> fallback without JS
-		await noJsImg.locator('.lf-is-nojs summary').click();
-		await noJsPage.waitForTimeout(300);
-		const blurAfter = await noJsImg.locator('.lf-image-spoiler__media').evaluate((el) => getComputedStyle(el).filter);
-		assert(blurAfter === 'none', `${name}: No-JS native <details> removes blur on click (${blurAfter})`);
-		// Close again
-		await noJsImg.locator('.lf-is-nojs summary').click();
-		await noJsPage.waitForTimeout(300);
-		const blurRehidden = await noJsImg.locator('.lf-image-spoiler__media').evaluate((el) => getComputedStyle(el).filter);
-		assert(blurRehidden.includes('blur('), `${name}: No-JS native <details> re-blurs on close (${blurRehidden})`);
+		const noJsSummary = noJsImg.locator('.lf-is-nojs summary');
+		const waitForNativeSpoiler = async (open, filter) => {
+			const deadline = Date.now() + 5000;
+			let state;
+			do {
+				state = await noJsImg.evaluate((spoiler) => {
+					const details = spoiler.querySelector('details.lf-is-nojs');
+					const media = spoiler.querySelector('.lf-image-spoiler__media');
+					return { open: details.open, filter: getComputedStyle(media).filter };
+				});
+				if (state.open === open && state.filter === filter) return;
+				await delay(25);
+			} while (Date.now() < deadline);
+			throw new Error(`${name}: No-JS spoiler expected open=${open} and filter=${filter}, got ${JSON.stringify(state)}`);
+		};
+		await noJsSummary.click();
+		await waitForNativeSpoiler(true, 'none');
+		await noJsSummary.click();
+		await waitForNativeSpoiler(false, blurBefore);
 		await noJsCtx.close();
 		results.push('JavaScript-disabled blur protection & native <details> toggle');
 
