@@ -108,6 +108,8 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
                         await page.waitForFunction(img => img.complete && img.naturalWidth > 0, await image.elementHandle());
                         assert.equal(await table.isVisible(), true);
                         assert.equal(await child.getAttribute('open'), null);
+                        // Keep the nested control clear of the fixed mobile actions at the bottom.
+                        await childSummary.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
                         await childSummary.tap();
                         assert.equal(await child.getAttribute('open'), '');
                         await summary.focus();
