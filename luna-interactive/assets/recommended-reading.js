@@ -2,15 +2,21 @@
 	const { apiFetch, blocks, blockEditor, components, element, i18n, url } = wp;
 	const ServerSideRender = wp.serverSideRender;
 	const { createElement: el, useEffect, useRef, useState } = element;
-	const { Button, Notice, TextControl } = components;
+	const { Button, Notice, SelectControl, TextControl } = components;
 	const { __, sprintf } = i18n;
 	const domain = 'luna-interactive';
 	const name = 'luna-interactive/recommended-reading';
 	const path = '/luna-interactive/v1/recommended-reading';
+	const maxItems = 5;
 
 	function Edit({ attributes, setAttributes }) {
 		const { heading, items } = attributes;
-		const wrapper = blockEditor.useBlockProps();
+		const atLimit = items.length >= maxItems;
+		const positions = items.map((item, index) => ({
+			label: sprintf(__('%d番目', domain), index + 1),
+			value: String(index),
+		}));
+		const wrapper = blockEditor.useBlockProps({ className: 'luna-reading-editor' });
 		const [term, setTerm] = useState('');
 		const [matches, setMatches] = useState([]);
 		const [selectedPosts, setSelectedPosts] = useState([]);
@@ -67,18 +73,21 @@
 		}, [itemIds]);
 
 		function add(post) {
-			if (currentItems.current.some(({ id }) => id === post.id)) return;
+			const selected = currentItems.current;
+			if (selected.length >= maxItems || selected.some(({ id }) => id === post.id)) return;
 			setSelectedPosts((previous) => [...previous, post]);
-			updateItems([...currentItems.current, { id: post.id }]);
-			setTerm('');
+			updateItems([...selected, { id: post.id }]);
 			searchInput.current?.focus();
 		}
 
-		function move(index, step) {
+		function moveItem(id, position) {
 			const next = [...currentItems.current];
-			const destination = index + step;
-			if (destination < 0 || destination >= next.length) return;
-			[next[index], next[destination]] = [next[destination], next[index]];
+			const from = next.findIndex((item) => item.id === id);
+			const to = Number(position);
+			if (from < 0 || !Number.isInteger(to) || to < 0 || to >= next.length || from === to) return;
+
+			const [item] = next.splice(from, 1);
+			next.splice(to, 0, item);
 			updateItems(next);
 		}
 
@@ -109,12 +118,16 @@
 				value: term,
 				onChange: setTerm,
 			}),
-			el('p', { role: 'status' }, status),
+			el('p', { role: 'status' },
+				sprintf(__('登録済み %1$d / %2$d 件', domain), items.length, maxItems),
+				atLimit && ' ',
+				atLimit ? sprintf(__('登録上限は%d件です。追加するには登録済みの記事を削除してください。', domain), maxItems) : status && ' ' + status
+			),
 			matches.length > 0 && el('ul', { className: 'luna-reading-editor__matches' },
 				matches.map((post) => el('li', { key: post.id },
 					el(Button, {
 						variant: 'secondary',
-						disabled: items.some(({ id }) => id === post.id),
+						disabled: atLimit || items.some(({ id }) => id === post.id),
 						onClick: () => add(post),
 					}, post.title || __('無題', domain), post.future ? __('（予約投稿）', domain) : '')
 				))
@@ -127,18 +140,12 @@
 					return el('li', { key: item.id },
 						el('fieldset', null,
 							el('legend', null, title),
-							el(Button, {
-								variant: 'secondary',
-								'aria-disabled': index === 0,
-								onClick: () => move(index, -1),
-								label: sprintf(__('%sを上へ移動', domain), title),
-							}, __('上へ', domain)),
-							el(Button, {
-								variant: 'secondary',
-								'aria-disabled': index === items.length - 1,
-								onClick: () => move(index, 1),
-								label: sprintf(__('%sを下へ移動', domain), title),
-							}, __('下へ', domain)),
+							items.length > 1 && el(SelectControl, {
+								label: __('表示順', domain),
+								value: String(index),
+								options: positions,
+								onChange: (position) => moveItem(item.id, position),
+							}),
 							el(Button, {
 								variant: 'tertiary',
 								isDestructive: true,
@@ -154,6 +161,9 @@
 								onChange: (description) => updateItem(item.id, { description }),
 							}),
 							post?.future && el('div', null,
+								!item.approval && el('p', null,
+									__('公開予告を表示するには、この予約投稿の公開予告を許可してください。', domain)
+								),
 								el(components.ToggleControl, {
 									label: __('この予約投稿の公開予告を許可', domain),
 									checked: !!item.approval,
@@ -163,8 +173,8 @@
 										: updateItem(item.id, { approval: '', imageId: 0, teaserTitle: '' }),
 								}),
 								item.approval && el(TextControl, {
-									label: __('公開予告用タイトル', domain),
-									help: __('読者に公開するタイトルを入力してください。空欄の場合は表示されません。', domain),
+									label: __('公開予告用タイトル（任意）', domain),
+									help: __('空欄の場合は予約記事のタイトルを自動で表示します。', domain),
 									value: item.teaserTitle || '',
 									onChange: (teaserTitle) => updateItem(item.id, { teaserTitle }),
 								}),

@@ -161,10 +161,13 @@ function luna_reading_cards( array $items ): array {
 			$approval       = $item['approval'] ?? '';
 			$card['title']  = luna_reading_text( $item['teaserTitle'] ?? '' );
 			$timestamp      = get_post_timestamp( $post );
-			if ( '' === $card['title'] || false === $timestamp
+			if ( false === $timestamp
 				|| ! is_int( $approved_image ) || $approved_image < 0 || ! is_string( $approval )
 				|| ! hash_equals( luna_reading_approval_token( $post->ID, $approved_image ), $approval ) ) {
 				continue;
+			}
+			if ( '' === $card['title'] ) {
+				$card['title'] = get_the_title( $post );
 			}
 			$card['date'] = wp_date( 'n月j日', $timestamp );
 			$card['image_id'] = $image_id === $approved_image ? $image_id : 0;
