@@ -197,6 +197,11 @@ def rehearse(site, base):
         )
     )
     assert state() == initial
+    orphan = wp("term", "create", TAX, "orphan-fixture", "--porcelain")
+    wp("term", "meta", "update", orphan, "_luna_spotlight_source_category", "909090")
+    command("activate", error="Orphan spotlight")
+    assert check_http(False, IDS)
+    wp("term", "delete", TAX, orphan)
     fault = site / "wp-content/mu-plugins/fault.php"
     fault.parent.mkdir(exist_ok=True)
     fault.write_text("""<?php
@@ -206,7 +211,8 @@ def rehearse(site, base):
     """)
     command("activate", error="fixture activation failure")
     fault.unlink()
-    assert state() == initial
+    after_failure = state()
+    assert after_failure == initial
     print("Failed activation:", check_http(False, IDS))
     command("stage")
     staged = state()
@@ -241,17 +247,39 @@ def rehearse(site, base):
         });
     """)
     command("rollback", error="fixture rollback failure")
+    # Inject a second failure inside recovery. The CLI must report both failures;
+    # closing its database connection still rolls back the uncommitted changes.
+    with fault.open("a") as f:
+        f.write("""
+        add_filter('query',static function($sql){
+            if(trim($sql)==='ROLLBACK') throw new RuntimeException('fixture recovery failure');
+            return $sql;
+        });
+        """)
+    command(
+        "rollback",
+        error="Recovery failed: fixture recovery failure after fixture rollback failure",
+    )
     fault.unlink()
     print("Failed rollback:", check_http(True, IDS))
     command("rollback")
     assert state() == staged
     print("Rollback:", check_http(False, IDS))
     command("activate")
-    assert state() == active
+    repeated = state()
+    assert repeated == active
     print("Repeated activation:", check_http(True, IDS))
     print(
         "Six-article evidence:",
-        json.dumps(dict(before=initial, active=active, rollback=staged)),
+        json.dumps(
+            dict(
+                before=initial,
+                failed_activation=after_failure,
+                active=active,
+                rollback=staged,
+                reactivated=repeated,
+            )
+        ),
     )
     command("rollback")
     wp("post", "term", "remove", "4548", "category", "fortnite-c8s1")

@@ -267,7 +267,7 @@ namespace LuminousCore\Engine {
 				add_action( 'added_term_relationship', array( Spotlight::class, 'membership_added' ), 10, 3 );
 				add_action( 'deleted_term_relationships', array( Spotlight::class, 'membership_removed' ), 10, 3 );
 				add_action( 'template_redirect', array( Spotlight::class, 'protect_archive' ), 0 );
-				add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 1 );
+				add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 0 );
 				add_action( 'pre_get_posts', array( Spotlight::class, 'published_articles' ) );
 				add_filter( 'rest_term_search_query', array( Spotlight::class, 'search_taxonomies' ) );
 				add_filter( 'pre_insert_term', array( Spotlight::class, 'block_legacy_creation' ), 10, 3 );

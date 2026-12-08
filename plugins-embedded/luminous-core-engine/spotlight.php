@@ -180,6 +180,7 @@ final class Spotlight {
 		if ( is_tax( self::TAX ) && ! self::public_term( get_queried_object() ) ) {
 			global $wp_query;
 			$wp_query->set_404();
+			$wp_query->set( 'luna_spotlight_terminal_404', true );
 			status_header( 404 );
 			nocache_headers();
 			remove_action( 'template_redirect', 'redirect_canonical' );
@@ -379,6 +380,7 @@ final class Spotlight {
 		);
 		if ( '404' === $resolved['action'] ) {
 			$wp_query->set_404();
+			$wp_query->set( 'luna_spotlight_terminal_404', true );
 			status_header( 404 );
 			nocache_headers();
 			remove_action( 'template_redirect', 'redirect_canonical' );
