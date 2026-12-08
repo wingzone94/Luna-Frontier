@@ -16,6 +16,7 @@ final class Spotlight {
 	}
 
 	public static function register(): void {
+		require_once __DIR__ . '/spotlight-rest.php';
 		register_taxonomy(
 			self::TAX,
 			'post',
@@ -23,6 +24,8 @@ final class Spotlight {
 				'label'              => 'SPOTLIGHT',
 				'public'             => self::active(),
 				'show_ui'            => true,
+				'show_in_rest'       => true,
+				'rest_controller_class' => SpotlightRest::class,
 				'show_in_nav_menus'  => false,
 				'show_in_quick_edit' => false,
 				'show_tagcloud'      => false,
@@ -31,6 +34,57 @@ final class Spotlight {
 				'capabilities'       => array( 'assign_terms' => 'manage_categories' ),
 			)
 		);
+	}
+
+	public static function public_term( $term ): bool {
+		return $term instanceof \WP_Term && self::TAX === $term->taxonomy && self::active()
+			&& in_array( get_term_meta( $term->term_id, self::STATE, true ), array( 'published', 'archived' ), true );
+	}
+
+	public static function protect_archive(): void {
+		if ( is_tax( self::TAX ) && ! self::public_term( get_queried_object() ) ) {
+			global $wp_query;
+			$wp_query->set_404();
+			status_header( 404 );
+			nocache_headers();
+			remove_action( 'template_redirect', 'redirect_canonical' );
+		}
+	}
+
+	public static function rest_post( $response ) {
+		if ( ! current_user_can( 'manage_categories' ) ) {
+			unset( $response->data[ self::TAX ] );
+		}
+		return $response;
+	}
+
+	public static function sitemap( $args, $taxonomy ) {
+		if ( self::TAX === $taxonomy ) {
+			$args['meta_query'][] = array( 'key' => self::STATE, 'value' => array( 'published', 'archived' ), 'compare' => 'IN' );
+		}
+		return $args;
+	}
+
+	public static function redirect_old(): void {
+		if ( ! self::active() || ! is_category() || is_feed() || ! in_array( $_SERVER['REQUEST_METHOD'] ?? '', array( 'GET', 'HEAD' ), true ) ) {
+			return;
+		}
+		$old = get_queried_object();
+		$terms = get_terms( array( 'taxonomy' => self::TAX, 'hide_empty' => false, 'meta_key' => '_luna_spotlight_source_category', 'meta_value' => $old->term_id, 'number' => 2 ) );
+		if ( is_wp_error( $terms ) || 1 !== count( $terms ) || ! self::public_term( $terms[0] ) ) {
+			return;
+		}
+		$url = get_term_link( $terms[0] );
+		if ( is_wp_error( $url ) ) {
+			return;
+		}
+		$page = (int) get_query_var( 'paged' );
+		if ( $page > 1 ) {
+			global $wp_rewrite;
+			$url = user_trailingslashit( trailingslashit( $url ) . $wp_rewrite->pagination_base . '/' . $page, 'paged' );
+		}
+		wp_safe_redirect( $url, 301 );
+		exit;
 	}
 
 	private const SETTINGS = array(

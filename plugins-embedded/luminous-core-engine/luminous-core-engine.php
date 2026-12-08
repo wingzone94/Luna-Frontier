@@ -243,6 +243,10 @@ namespace LuminousCore\Engine {
 
 		public function register_hooks(): void {
 			add_action( 'init', array( Spotlight::class, 'register' ) );
+			add_action( 'template_redirect', array( Spotlight::class, 'protect_archive' ), 0 );
+			add_action( 'template_redirect', array( Spotlight::class, 'redirect_old' ), 1 );
+			add_filter( 'rest_prepare_post', array( Spotlight::class, 'rest_post' ) );
+			add_filter( 'wp_sitemaps_taxonomies_query_args', array( Spotlight::class, 'sitemap' ), 10, 2 );
 			add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
 			add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
 			add_action( 'create_category', array( $this, 'clear_cache' ) );
@@ -345,6 +349,11 @@ namespace LuminousCore\Engine {
 				return;
 			}
 
+			if ( Spotlight::active() ) {
+				$terms = get_the_terms( $post_id, Spotlight::TAX );
+				echo esc_html( is_array( $terms ) ? implode( '、', wp_list_pluck( $terms, 'name' ) ) : '—' );
+				return;
+			}
 			if ( has_category( self::PARENT_SLUG, $post_id ) ) {
 				echo '<span class="dashicons dashicons-star-filled" style="color:#ff9900" title="SPOTLIGHTカテゴリに属しています"></span>';
 				return;
