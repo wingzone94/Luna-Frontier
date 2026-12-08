@@ -19,6 +19,8 @@ namespace LuminousCore\Engine {
 		exit;
 	}
 
+	require_once __DIR__ . '/spotlight.php';
+
 	final class ArticleMetrics {
 
 		public const CHARACTER_COUNT_META_KEY = '_luminous_core_character_count';
@@ -237,6 +239,9 @@ namespace LuminousCore\Engine {
 		private const PARENT_SLUG = 'spotlight';
 
 		public function register_hooks(): void {
+			add_action( 'init', array( Spotlight::class, 'register' ) );
+			add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
+			add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
 			add_action( 'create_category', array( $this, 'clear_cache' ) );
 			add_action( 'edit_category', array( $this, 'clear_cache' ) );
 			add_action( 'delete_category', array( $this, 'clear_cache' ) );
@@ -251,6 +256,10 @@ namespace LuminousCore\Engine {
 		 * @return array<int, array{name: string, slug: string, url: string, color: string, count: int, description: string}>
 		 */
 		public function get_categories(): array {
+			if ( Spotlight::active() ) {
+				return Spotlight::listings();
+			}
+
 			$cached = get_transient( self::CACHE_KEY );
 
 			if ( is_array( $cached ) ) {
