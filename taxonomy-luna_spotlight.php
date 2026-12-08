@@ -12,7 +12,7 @@ get_header();
 ?>
 <main id="primary" class="site-main m3-archive-layout">
 	<nav aria-label="パンくずリスト"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">ホーム</a> / <a href="<?php echo esc_url( node_get_spotlight_url() ); ?>">SPOTLIGHT</a> / <?php echo esc_html( $feature->name ); ?></nav>
-	<header>
+	<header class="lf-spotlight-heading" data-accent="<?php echo esc_attr( sanitize_hex_color( get_term_meta( $feature->term_id, '_m3_color', true ) ) ?: '' ); ?>">
 		<p>SPOTLIGHT <span class="material-symbols-outlined" data-icon="<?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span></p>
 		<h1><?php echo esc_html( $feature->name ); ?></h1>
 		<p><?php echo esc_html( wp_strip_all_tags( $feature->description ) ); ?></p>

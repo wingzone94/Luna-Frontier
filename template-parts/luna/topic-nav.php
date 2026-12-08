@@ -129,6 +129,9 @@ if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url )
 							<a href="<?php echo esc_url( (string) $lf_feature['url'] ); ?>"<?php echo $lf_feature_current ? ' aria-current="page"' : ''; ?>>
 								<span class="material-symbols-outlined lf-topic-nav__icon" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>
 								<span class="lf-topic-nav__label"><?php echo esc_html( (string) $lf_feature['name'] ); ?></span>
+								<?php if ( isset( $lf_feature['state'] ) && is_front_page() ) : ?>
+									<small>掲載中 · <?php echo esc_html( number_format_i18n( $lf_feature['count'] ) ); ?>件</small>
+								<?php endif; ?>
 							</a>
 						</li>
 					<?php endforeach; ?>
@@ -136,7 +139,7 @@ if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url )
 				<?php endif; ?>
 				<?php if ( '' !== $lf_spotlight_url ) : ?>
 					<a class="lf-topic-nav__past" href="<?php echo esc_url( $lf_spotlight_url ); ?>">
-						<?php esc_html_e( '過去の特集', 'node' ); ?>
+						<?php esc_html_e( 'すべての特集', 'node' ); ?>
 					</a>
 				<?php endif; ?>
 			</div>

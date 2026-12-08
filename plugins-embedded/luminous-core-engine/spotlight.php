@@ -36,6 +36,12 @@ final class Spotlight {
 		);
 	}
 
+	public static function published_articles( $query ): void {
+		if ( ! is_admin() && $query->is_main_query() && $query->is_tax( self::TAX ) ) {
+			$query->set( 'post_status', 'publish' );
+		}
+	}
+
 	public static function public_term( $term ): bool {
 		return $term instanceof \WP_Term && self::TAX === $term->taxonomy && self::active()
 			&& in_array( get_term_meta( $term->term_id, self::STATE, true ), array( 'published', 'archived' ), true );

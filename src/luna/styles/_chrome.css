@@ -535,3 +535,11 @@ body.lf-theme .lf-footer__version {
 	color: var(--lf-on-surface-muted);
 	margin-inline-start: var(--lf-space-2xs);
 }
+
+body.home.lf-theme .lf-topic-nav__features a:has(small) {
+	min-block-size: 48px;
+	padding-inline: 12px;
+	border-radius: var(--lf-shape-paper);
+	background: var(--md-sys-color-surface-container);
+	color: var(--md-sys-color-on-surface);
+}

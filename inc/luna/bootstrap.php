@@ -132,7 +132,7 @@ function luna_frontier_enqueue_assets(): void {
 	}
 
 	$script = luna_frontier_manifest_entry( 'src/luna/luna.js' );
-	if ( get_query_var( 'node_spotlight' ) ) {
+	if ( get_query_var( 'node_spotlight' ) || is_tax( 'luna_spotlight' ) ) {
 		$spotlight_style = luna_frontier_manifest_entry( 'src/luna/styles/luna-spotlight.css' );
 		if ( null !== $spotlight_style ) {
 			$spotlight_file = $spotlight_style['css'][0] ?? $spotlight_style['file'];
