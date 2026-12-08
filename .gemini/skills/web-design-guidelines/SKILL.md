@@ -7,7 +7,7 @@ description: 'Review UI code for Web Interface Guidelines compliance. Use when a
 
 このスキルは、UIコード（HTML, CSS, JS, React等）を読み込み、最新の Web Interface Guidelines に照らしてアクセシビリティ、UX、デザインの一貫性をレビューします。
 
-> **同期についての注記**: このスキルは `.claude/skills/`・`.gemini/skills/`・`.codex/skills/` に同一内容でミラーされています。編集する場合は3箇所すべてに同じ変更を反映してください。
+> **同期についての注記**: 正本は `.agents/skills/`、Gemini向けミラーは `.gemini/skills/`。変更は両方に反映してください。
 
 ## Instructions
 
@@ -33,7 +33,7 @@ description: 'Review UI code for Web Interface Guidelines compliance. Use when a
 
 - **常に最新の状態を維持**: レビューを開始する前に、必ずフレッシュなガイドラインを取得してください。
 - **具体的かつ建設的**: 単に「違反」と指摘するのではなく、ガイドラインに基づいた具体的な修正コードの例を提示してください。
-- **プロジェクトの文脈を尊重**: プロジェクトのコンテキストファイル（`GEMINI.md`・`CLAUDE.md`・`AGENTS.md` のうち存在するもの）に記載されているプロジェクト固有のルール（ブランド表記: Luminous Core / テーマ名: Node の使い分け等）がある場合は、それを優先しつつガイドラインとのバランスを評価してください。
+- **プロジェクトの文脈を尊重**: プロジェクトのコンテキストファイル（`AGENT.MD`・`DESIGN.MD`・`AGENTS.md` のうち存在するもの）に記載されているプロジェクト固有のルール（ブランド表記: Luminous Core / テーマ名: Luna Frontier の使い分け等）がある場合は、それを優先しつつガイドラインとのバランスを評価してください。
 
 ## Available Resources
 
