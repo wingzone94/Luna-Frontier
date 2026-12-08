@@ -93,6 +93,30 @@ final class SpotlightMigration {
 			\WP_CLI::log( sprintf( '%d -> %d: %d memberships verified', $source, $id, count( $row['ids'] ) ) );
 		}
 	}
+	/** Switch an isolated rehearsal site to verified terms. */
+	public function activate(): void {
+		$this->stage();
+		if ( ! get_option( 'permalink_structure' ) || get_page_by_path( 'spotlight' ) ) {
+			\WP_CLI::error( 'Pretty permalinks and an unoccupied spotlight page path are required.' );
+		}
+		update_option( Spotlight::VERSION, 1, false );
+		unregister_taxonomy( Spotlight::TAX );
+		Spotlight::register();
+		flush_rewrite_rules( false );
+	}
+
+	/** Restore legacy reads, keeping both sets of relationships for inspection. */
+	public function rollback(): void {
+		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
+			\WP_CLI::error( 'Requires an isolated local/development site.' );
+		}
+		delete_option( Spotlight::VERSION );
+		delete_transient( 'node_spotlight_categories_cache' );
+		unregister_taxonomy( Spotlight::TAX );
+		Spotlight::register();
+		flush_rewrite_rules( false );
+	}
+
 }
 
 \WP_CLI::add_command( 'luna spotlight', SpotlightMigration::class );

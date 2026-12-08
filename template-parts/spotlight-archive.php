@@ -12,7 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $lf_features = function_exists( 'node_get_spotlight_categories' ) ? node_get_spotlight_categories() : array();
-$lf_features = array_values( $lf_features );
+$lf_groups = array();
+foreach ( $lf_features as $lf_feature ) {
+	$lf_groups[ $lf_feature['state'] ?? 'published' ][] = $lf_feature;
+}
 
 get_header();
 ?>
@@ -29,23 +32,28 @@ get_header();
 	</header>
 
 	<?php if ( $lf_features ) : ?>
-			<section class="lf-spotlight-archive__collection" aria-labelledby="lf-spotlight-collection-title">
+			<?php foreach ( array( 'published' => '現在掲載中の特集', 'archived' => '過去の特集' ) as $lf_state => $lf_heading ) :
+				if ( empty( $lf_groups[ $lf_state ] ) ) {
+					continue;
+				}
+				?>
+			<section class="lf-spotlight-archive__collection">
 				<div class="lf-spotlight-archive__section-header">
-					<h2 id="lf-spotlight-collection-title"><?php esc_html_e( 'これまでの特集', 'node' ); ?></h2>
+					<h2><?php echo esc_html( $lf_heading ); ?></h2>
 					<p><?php esc_html_e( 'テーマから探す', 'node' ); ?></p>
 				</div>
 				<div class="lf-spotlight-archive__grid">
-		<?php foreach ( $lf_features as $lf_index => $lf_feature ) : ?>
+		<?php foreach ( $lf_groups[ $lf_state ] as $lf_index => $lf_feature ) : ?>
 			<?php
 			$lf_description = trim( wp_strip_all_tags( (string) ( $lf_feature['description'] ?? '' ) ) );
 			?>
 
 
 			<article class="lf-spotlight-archive__feature">
-				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( $lf_feature['url'] ); ?>" aria-labelledby="lf-spotlight-feature-<?php echo esc_attr( (string) $lf_index ); ?>">
+				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( $lf_feature['url'] ); ?>" aria-labelledby="lf-spotlight-feature-<?php echo esc_attr( $lf_state . '-' . $lf_index ); ?>">
 					<div class="lf-spotlight-archive__text">
-						<span class="material-symbols-outlined" data-icon="local_fire_department" aria-hidden="true"></span>
-						<h3 id="lf-spotlight-feature-<?php echo esc_attr( (string) $lf_index ); ?>"><?php echo esc_html( $lf_feature['name'] ); ?></h3>
+						<span class="material-symbols-outlined" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>
+						<h3 id="lf-spotlight-feature-<?php echo esc_attr( $lf_state . '-' . $lf_index ); ?>"><?php echo esc_html( $lf_feature['name'] ); ?></h3>
 						<?php if ( '' !== $lf_description ) : ?>
 							<p class="lf-spotlight-archive__description"><?php echo esc_html( $lf_description ); ?></p>
 						<?php endif; ?>
@@ -62,6 +70,7 @@ get_header();
 		<?php endforeach; ?>
 				</div>
 			</section>
+			<?php endforeach; ?>
 	<?php else : ?>
 		<div class="lf-spotlight-archive__empty">
 			<p><?php esc_html_e( '現在、掲載中の特集はありません。', 'node' ); ?></p>
