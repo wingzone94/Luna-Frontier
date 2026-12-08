@@ -249,6 +249,10 @@ namespace LuminousCore\Engine {
 			add_filter( 'pre_insert_term', array( Spotlight::class, 'block_legacy_creation' ), 10, 3 );
 			add_filter( 'rest_prepare_post', array( Spotlight::class, 'rest_post' ) );
 			add_filter( 'wp_sitemaps_taxonomies_query_args', array( Spotlight::class, 'sitemap' ), 10, 2 );
+			add_filter( 'manage_edit-' . Spotlight::TAX . '_columns', array( Spotlight::class, 'columns' ) );
+			add_filter( 'manage_' . Spotlight::TAX . '_custom_column', array( Spotlight::class, 'column_value' ), 10, 3 );
+			add_action( Spotlight::TAX . '_add_form_fields', array( Spotlight::class, 'fields' ) );
+			add_action( 'created_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
 			add_action( Spotlight::TAX . '_edit_form_fields', array( Spotlight::class, 'fields' ) );
 			add_action( 'edited_' . Spotlight::TAX, array( Spotlight::class, 'save' ) );
 			add_action( 'create_category', array( $this, 'clear_cache' ) );

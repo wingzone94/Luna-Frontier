@@ -143,6 +143,7 @@ body.lf-theme .lf-spotlight-archive__grid {
 body.lf-theme .lf-spotlight-archive__grid .lf-spotlight-archive__feature {
 	min-inline-size: 0;
 	background: var(--md-sys-color-surface-container);
+	background: color-mix(in srgb, attr(data-accent type(<color>), var(--md-sys-color-primary)) 8%, var(--md-sys-color-surface-container));
 	border-radius: 12px;
 }
 

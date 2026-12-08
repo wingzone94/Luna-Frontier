@@ -49,7 +49,7 @@ get_header();
 			?>
 
 
-			<article class="lf-spotlight-archive__feature">
+			<article class="lf-spotlight-archive__feature" data-accent="<?php echo esc_attr( sanitize_hex_color( $lf_feature['color'] ?? '' ) ?: '' ); ?>">
 				<a class="lf-spotlight-archive__link" href="<?php echo esc_url( $lf_feature['url'] ); ?>" aria-labelledby="lf-spotlight-feature-<?php echo esc_attr( $lf_state . '-' . $lf_index ); ?>">
 					<div class="lf-spotlight-archive__text">
 						<span class="material-symbols-outlined" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>

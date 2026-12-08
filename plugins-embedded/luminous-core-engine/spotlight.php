@@ -114,6 +114,9 @@ final class Spotlight {
 
 	public static function fields( $term ): void {
 		$id = $term instanceof \WP_Term ? $term->term_id : 0;
+		if ( ! $id ) {
+			echo '<table class="form-table"><tbody>';
+		}
 		wp_nonce_field( 'luna_spotlight_settings', 'luna_spotlight_nonce' );
 		$state = get_term_meta( $id, self::STATE, true );
 		?>
@@ -135,7 +138,7 @@ final class Spotlight {
 				}
 				?>
 				<select id="spotlight-<?php echo esc_attr( $key ); ?>" name="spotlight_<?php echo esc_attr( $key ); ?>"><option value="0">指定なし</option>
-				<?php foreach ( get_posts( $query ) as $article ) : ?>
+				<?php foreach ( ( 'main' === $key && ! $id ? array() : get_posts( $query ) ) as $article ) : ?>
 					<option value="<?php echo esc_attr( (string) $article->ID ); ?>" <?php selected( $value, $article->ID ); ?>><?php echo esc_html( $article->post_title ); ?></option>
 				<?php endforeach; ?></select>
 			<?php else : ?>
@@ -144,6 +147,9 @@ final class Spotlight {
 		<?php endforeach; ?>
 		<tr><th>掲載場所</th><td><label><input type="checkbox" name="spotlight_featured" value="1" <?php checked( get_term_meta( $id, '_luna_spotlight_featured', true ), 1 ); ?>>トップ・ヘッダーに掲載</label></td></tr>
 		<?php
+		if ( ! $id ) {
+			echo '</tbody></table>';
+		}
 	}
 
 	public static function save( int $id ): void {
@@ -174,6 +180,26 @@ final class Spotlight {
 			}
 			update_term_meta( $id, '_luna_spotlight_' . $key, $value );
 		}
+	}
+
+	public static function columns( $columns ) {
+		return $columns + array( 'spotlight_state' => '掲載状態', 'spotlight_main' => 'メイン記事', 'spotlight_priority' => '表示順', 'spotlight_featured' => 'トップ・ヘッダー' );
+	}
+
+	public static function column_value( $content, $column, $id ) {
+		switch ( $column ) {
+			case 'spotlight_state':
+				$labels = array( 'published' => '掲載中', 'archived' => 'アーカイブ済み' );
+				return $labels[ get_term_meta( $id, self::STATE, true ) ] ?? '編集中';
+			case 'spotlight_main':
+				$main = absint( get_term_meta( $id, '_luna_spotlight_main', true ) );
+				return $main && has_term( $id, self::TAX, $main ) ? esc_html( get_the_title( $main ) ) : '—';
+			case 'spotlight_priority':
+				return (string) absint( get_term_meta( $id, '_luna_spotlight_priority', true ) );
+			case 'spotlight_featured':
+				return 'published' === get_term_meta( $id, self::STATE, true ) && get_term_meta( $id, '_luna_spotlight_featured', true ) ? '掲載' : '—';
+		}
+		return $content;
 	}
 
 	public static function listings(): array {
