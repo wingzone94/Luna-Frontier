@@ -1,0 +1,98 @@
+<?php
+/** WP-CLI tools for isolated migration rehearsals. */
+declare(strict_types=1);
+
+namespace LuminousCore\Engine;
+
+defined( 'WP_CLI' ) && WP_CLI || exit;
+
+final class SpotlightMigration {
+	private const SOURCE = '_luna_spotlight_source_category';
+	private const BACKUP = 'luna_spotlight_snapshot_v1';
+
+	private static function checked( $result ) {
+		if ( is_wp_error( $result ) ) {
+			\WP_CLI::error( $result->get_error_message() );
+		}
+		return $result;
+	}
+
+	private static function members( int $id, string $taxonomy ): array {
+		$ids = array_map( 'intval', self::checked( get_objects_in_term( $id, $taxonomy ) ) );
+		sort( $ids, SORT_NUMERIC );
+		return $ids;
+	}
+
+	private static function snapshot(): array {
+		$root = get_category_by_slug( 'spotlight' );
+		$rows = array();
+		if ( ! $root ) {
+			return $rows;
+		}
+		$children = self::checked( get_terms( array( 'taxonomy' => 'category', 'child_of' => $root->term_id, 'hide_empty' => false ) ) );
+		$root_only = self::members( $root->term_id, 'category' );
+		foreach ( $children as $term ) {
+			if ( (int) $term->parent !== (int) $root->term_id ) {
+				\WP_CLI::error( 'Unexpected nested category: ' . $term->term_id );
+			}
+			$existing = get_term_by( 'slug', $term->slug, Spotlight::TAX );
+			if ( $existing && (int) get_term_meta( $existing->term_id, self::SOURCE, true ) !== (int) $term->term_id ) {
+				\WP_CLI::error( 'Unmapped slug collision: ' . $term->slug );
+			}
+			$ids = self::members( $term->term_id, 'category' );
+			$root_only = array_diff( $root_only, $ids );
+			$rows[ $term->term_id ] = array(
+				'name' => $term->name, 'slug' => $term->slug, 'description' => $term->description,
+				'url' => self::checked( get_term_link( $term ) ), 'color' => get_term_meta( $term->term_id, '_m3_color', true ), 'ids' => $ids,
+			);
+		}
+		if ( $root_only ) {
+			\WP_CLI::warning( 'Parent-only object IDs: ' . implode( ',', $root_only ) );
+		}
+		return $rows;
+	}
+
+	/** Print the source snapshot and detect collisions without writes. */
+	public function audit(): void {
+		\WP_CLI::line( wp_json_encode( self::snapshot(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) );
+	}
+
+	/** Rehearse a copy, keeping legacy reads active. */
+	public function stage(): void {
+		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) || Spotlight::active() ) {
+			\WP_CLI::error( 'Requires an isolated local/development site with legacy reads.' );
+		}
+		$rows = self::snapshot();
+		add_option( self::BACKUP, $rows, '', false );
+		if ( $rows !== get_option( self::BACKUP ) ) {
+			\WP_CLI::error( 'Source changed since backup. Review before resuming.' );
+		}
+		foreach ( $rows as $source => $row ) {
+			$term = get_term_by( 'slug', $row['slug'], Spotlight::TAX );
+			if ( ! $term ) {
+				$created = self::checked( wp_insert_term( $row['name'], Spotlight::TAX, array( 'slug' => $row['slug'], 'description' => $row['description'] ) ) );
+				$id = (int) $created['term_id'];
+				self::checked( add_term_meta( $id, self::SOURCE, $source, true ) );
+			} else {
+				$id = $term->term_id;
+			}
+			update_term_meta( $id, '_luna_spotlight_source_url', $row['url'] );
+			update_term_meta( $id, '_m3_color', sanitize_hex_color( $row['color'] ) );
+			update_term_meta( $id, Spotlight::STATE, 'published' );
+			foreach ( array_chunk( array_diff( $row['ids'], self::members( $id, Spotlight::TAX ) ), 100 ) as $batch ) {
+				foreach ( $batch as $post_id ) {
+					if ( 'post' !== get_post_type( $post_id ) ) {
+						\WP_CLI::error( 'Unsupported object ID: ' . $post_id );
+					}
+					self::checked( wp_set_object_terms( $post_id, array( $id ), Spotlight::TAX, true ) );
+				}
+			}
+			if ( $row['ids'] !== self::members( $id, Spotlight::TAX ) ) {
+				\WP_CLI::error( 'Membership mismatch: ' . $source );
+			}
+			\WP_CLI::log( sprintf( '%d -> %d: %d memberships verified', $source, $id, count( $row['ids'] ) ) );
+		}
+	}
+}
+
+\WP_CLI::add_command( 'luna spotlight', SpotlightMigration::class );
