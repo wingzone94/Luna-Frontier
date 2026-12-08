@@ -10,33 +10,6 @@ get_header();
     if ((is_home() || is_front_page()) && !is_paged()) {
         get_template_part( 'template-parts/hero-slider' );
 
-        $spotlight_cats = function_exists('node_get_spotlight_categories') ? node_get_spotlight_categories() : [];
-
-        if (!empty($spotlight_cats)) : ?>
-            <section id="spotlight" class="special-features m3-surface m3-section-spacing" aria-labelledby="spotlight-title">
-                <div class="m3-headlines__header" style="margin-bottom: 24px; padding: 0;">
-                    <h2 id="spotlight-title" class="m3-section-title m3-headlines__title" style="margin-bottom: 0;">
-                        <span class="material-symbols-outlined" data-icon="local_fire_department" aria-hidden="true"></span>
-                        SPOTLIGHT <span class="m3-section-title__sub">特集</span>
-                    </h2>
-                    <a href="<?php echo esc_url( node_get_spotlight_url() ); ?>" class="m3-headlines__more m3-button m3-button--text">
-                        すべて見る<span class="material-symbols-outlined" data-icon="arrow_forward" aria-hidden="true"></span>
-                    </a>
-                </div>
-                <div class="special-features__pills">
-                    <?php foreach ($spotlight_cats as $cat) : ?>
-                        <a href="<?php echo esc_url($cat['url']); ?>"
-                           class="m3-spotlight-badge m3-ripple-host"
-                           style="background-color: <?php echo esc_attr($cat['color']); ?>; color:#fff;"
-                           aria-label="<?php echo esc_attr($cat['name']); ?>特集へ">
-                            <span class="material-symbols-outlined" data-icon="auto_awesome" aria-hidden="true"></span>
-                            <?php echo esc_html($cat['name']); ?>
-                        </a>
-                    <?php endforeach; ?>
-                </div>
-            </section>
-        <?php endif;
-
         get_template_part('template-parts/hot-posts');
 
         // HEADLINE（速報）: 横スクロール1段に固定し、LATEST をファーストビューへ引き上げる

@@ -1467,6 +1467,9 @@ function node_404_redirect_is_supported_archive( WP_Query $wp_query, string $bas
  * HTTP操作は行わず、対象外の場合はnullを返す。
  */
 function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_uri ): ?string {
+	if ( $wp_query->get( 'luna_spotlight_terminal_404' ) ) {
+		return null;
+	}
 	$relative_path = node_404_redirect_relative_path( $request_uri );
 
 	if ( preg_match( '#^(.*?)(?:^|/)page/([1-9][0-9]*)$#', $relative_path, $page_match ) ) {

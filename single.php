@@ -59,6 +59,7 @@ get_header();
 
             <?php if ( $article_spoiler ) : ?></div><?php endif; ?>
             <?php get_template_part( 'template-parts/single/footer' ); ?>
+            <?php luna_frontier_related_spotlights( get_the_ID() ); ?>
             <?php node_print_the_footer(); ?>
 
         </article>

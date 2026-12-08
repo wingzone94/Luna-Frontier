@@ -9,7 +9,7 @@ declare( strict_types=1 );
  * SPOTLIGHT は最大4特集と過去特集リンク、おすすめトピックと同じ行・同じ書式（アイコン＋ラベル）で表示。
  *
  * SPOTLIGHT はここへ統合したので、ホームの独立セクションは表示しない
- * （同じリンクを 1 ページに二度出さない。CSS 側で非表示にしている）。
+ * （同じリンクを 1 ページに二度出さない）。
  *
  * トピックの項目は管理画面（外観 → メニュー）の「トピック（Luna Frontier）」で編集できる。
  * 未設定のあいだは記事数の多い上位カテゴリで自動的に埋める。
@@ -105,6 +105,9 @@ if ( has_nav_menu( 'luna_topics' ) ) {
 }
 
 $lf_spotlight = function_exists( 'node_get_spotlight_categories' ) ? node_get_spotlight_categories() : array();
+$lf_spotlight = array_filter( $lf_spotlight, static function ( $feature ) {
+	return ! isset( $feature['state'] ) || ( 'published' === $feature['state'] && ! empty( $feature['featured'] ) );
+} );
 $lf_spotlight_url = function_exists( 'node_get_spotlight_url' ) ? node_get_spotlight_url() : '';
 
 if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url ) {
@@ -121,19 +124,28 @@ if ( empty( $lf_topics ) && empty( $lf_spotlight ) && '' === $lf_spotlight_url )
 				<?php if ( ! empty( $lf_spotlight ) ) : ?>
 				<ul class="lf-topic-nav__features" aria-label="特集">
 					<?php foreach ( array_slice( $lf_spotlight, 0, 4 ) as $lf_feature ) : ?>
-						<?php $lf_feature_current = '' !== (string) ( $lf_feature['slug'] ?? '' ) && is_category( (string) $lf_feature['slug'] ); ?>
-						<li class="lf-topic-nav__item<?php echo $lf_feature_current ? ' is-current' : ''; ?>">
+						<?php
+						$lf_feature_current = '' !== (string) ( $lf_feature['slug'] ?? '' ) && ( isset( $lf_feature['state'] ) ? is_tax( 'luna_spotlight', $lf_feature['slug'] ) : is_category( (string) $lf_feature['slug'] ) );
+						$lf_feature_accent  = sanitize_hex_color( (string) ( $lf_feature['color'] ?? '' ) ) ?: '';
+						$lf_feature_tone    = function_exists( 'luna_frontier_spotlight_tone' ) ? luna_frontier_spotlight_tone( $lf_feature_accent ) : 'brand';
+						$lf_feature_home    = isset( $lf_feature['state'] ) && is_front_page() && ! get_query_var( 'node_spotlight' ) && ! get_query_var( 'node_all_articles' );
+						?>
+						<li class="lf-topic-nav__item<?php echo $lf_feature_current ? ' is-current' : ''; ?>"<?php echo $lf_feature_home ? ' data-tone="' . esc_attr( $lf_feature_tone ) . '"' : ''; ?>>
 							<a href="<?php echo esc_url( (string) $lf_feature['url'] ); ?>"<?php echo $lf_feature_current ? ' aria-current="page"' : ''; ?>>
-								<span class="material-symbols-outlined lf-topic-nav__icon" data-icon="local_fire_department" aria-hidden="true"></span>
+								<span class="material-symbols-outlined lf-topic-nav__icon" data-icon="<?php echo esc_attr( $lf_feature['icon'] ?? 'local_fire_department' ); ?>" aria-hidden="true"></span>
 								<span class="lf-topic-nav__label"><?php echo esc_html( (string) $lf_feature['name'] ); ?></span>
+								<?php if ( $lf_feature_home ) : ?>
+									<small class="lf-topic-nav__feature-meta">掲載中 · <?php echo esc_html( number_format_i18n( (int) ( $lf_feature['count'] ?? 0 ) ) ); ?>件</small>
+								<?php endif; ?>
 							</a>
 						</li>
 					<?php endforeach; ?>
 				</ul>
 				<?php endif; ?>
 				<?php if ( '' !== $lf_spotlight_url ) : ?>
-					<a class="lf-topic-nav__past" href="<?php echo esc_url( $lf_spotlight_url ); ?>">
-						<?php esc_html_e( '過去の特集', 'node' ); ?>
+					<?php $lf_spotlight_catalog_current = (bool) get_query_var( 'node_spotlight' ); ?>
+					<a class="lf-topic-nav__past<?php echo $lf_spotlight_catalog_current ? ' is-current' : ''; ?>" href="<?php echo esc_url( $lf_spotlight_url ); ?>"<?php echo $lf_spotlight_catalog_current ? ' aria-current="page"' : ''; ?>>
+						<?php esc_html_e( 'すべての特集', 'node' ); ?>
 					</a>
 				<?php endif; ?>
 			</div>
