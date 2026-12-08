@@ -236,6 +236,19 @@ final class Spotlight {
 		return $content;
 	}
 
+	/** Public terms for article and Library navigation. */
+	public static function related( int $post_id ): array {
+		if ( ! self::active() ) {
+			return array();
+		}
+		if ( 'node_library' === get_post_type( $post_id ) ) {
+			$terms = get_terms( array( 'taxonomy' => self::TAX, 'hide_empty' => false, 'meta_key' => '_luna_spotlight_library', 'meta_value' => $post_id ) );
+		} else {
+			$terms = get_the_terms( $post_id, self::TAX );
+		}
+		return is_array( $terms ) ? array_filter( $terms, array( self::class, 'public_term' ) ) : array();
+	}
+
 	public static function listings(): array {
 		$terms = get_terms( array(
 			'taxonomy'   => self::TAX,
