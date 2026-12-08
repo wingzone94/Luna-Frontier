@@ -40,6 +40,39 @@ def rehearse(site, base):
     def command(*args, **kwargs):
         return wp("luna", "spotlight", *args, **kwargs)
 
+    def assert_public_change_requires_own_transaction(verb):
+        wp(
+            "eval",
+            r"""
+            global $wpdb, $wp_rewrite;
+            $verb = '%s';
+            $service = new \LuminousCore\Engine\SpotlightMigration();
+            $taxonomy = get_taxonomy('luna_spotlight');
+            $rules = $wp_rewrite->rules;
+            $mode = \LuminousCore\Engine\Spotlight::active();
+            $wpdb->query('START TRANSACTION');
+            add_option('public_change_outer_marker','sentinel');
+            try {
+                $service->$verb();
+                throw new Exception('Nested public change unexpectedly succeeded.');
+            } catch (RuntimeException $error) {
+                if (!str_contains($error->getMessage(), 'standalone transaction')) throw $error;
+            }
+            if (get_option('public_change_outer_marker') !== 'sentinel' ||
+                $taxonomy !== get_taxonomy('luna_spotlight') || $rules !== $wp_rewrite->rules ||
+                $mode !== \LuminousCore\Engine\Spotlight::active()) {
+                throw new Exception('Rejected public change altered the enclosing operation.');
+            }
+            $wpdb->query('ROLLBACK');
+            if ($wpdb->get_var("SELECT option_value FROM {$wpdb->options}
+                WHERE option_name = 'public_change_outer_marker'") !== null) {
+                throw new Exception('Rejected public change committed the caller marker.');
+            }
+            """
+            % verb,
+        )
+        print(f"Nested {verb} was rejected without changing the outer transaction or runtime")
+
     def state():
         return json.loads(
             wp(
@@ -197,6 +230,7 @@ def rehearse(site, base):
         )
     )
     assert state() == initial
+    assert_public_change_requires_own_transaction("activate")
     orphan = wp("term", "create", TAX, "orphan-fixture", "--porcelain")
     wp("term", "meta", "update", orphan, "_luna_spotlight_source_category", "909090")
     command("activate", error="Orphan spotlight")
@@ -214,6 +248,30 @@ def rehearse(site, base):
     after_failure = state()
     assert after_failure == initial
     print("Failed activation:", check_http(False, IDS))
+    fault.write_text(r"""<?php
+        add_filter('pre_update_option_luna_spotlight_migration_version', static function($value) {
+            global $wpdb;
+            [$host, $port, $socket] = $wpdb->parse_db_host(DB_HOST);
+            $supervisor = new mysqli($host, DB_USER, DB_PASSWORD, DB_NAME, $port, $socket);
+            $supervisor->query('KILL CONNECTION ' . mysqli_thread_id($wpdb->dbh));
+            $supervisor->close();
+            return $value;
+        });
+    """)
+    try:
+        command("activate", error="Migration database connection lost")
+    finally:
+        fault.unlink()
+    assert state() == initial
+    assert wp(
+        "eval",
+        r"""echo wp_json_encode([
+            \LuminousCore\Engine\Spotlight::active(),
+            get_option('luna_spotlight_legacy_paths_v1'),
+            get_option('luna_spotlight_snapshot_v1'),
+        ]);""",
+    ) == "[false,false,false]"
+    print("Disconnected activation:", check_http(False, IDS))
     command("stage")
     staged = state()
     command("stage")
@@ -225,6 +283,14 @@ def rehearse(site, base):
         for i, row in enumerate(active)
     )
     print("Active:", check_http(True, IDS))
+    command("verify")
+    assert wp(
+        "eval",
+        r"""$category = get_category_by_slug('fortnite-c8s1');
+        $args = \LuminousCore\Engine\Spotlight::sitemap([], 'category');
+        echo (int)in_array($category->term_id, $args['exclude'], true);""",
+    ) == "1"
+    assert_public_change_requires_own_transaction("rollback")
     assert (
         subprocess.check_output(
             [
@@ -268,6 +334,7 @@ def rehearse(site, base):
     command("activate")
     repeated = state()
     assert repeated == active
+    command("verify")
     print("Repeated activation:", check_http(True, IDS))
     print(
         "Six-article evidence:",

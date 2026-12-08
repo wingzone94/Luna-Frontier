@@ -34,15 +34,20 @@ final class SpotlightMigration {
 	}
 
 	/** A SAVEPOINT survives a statement only inside a caller-owned transaction. */
-	private function atomic( callable $operation ): array {
+	private function atomic( callable $operation, bool $requires_owned_transaction = false ): array {
 		global $wpdb;
 		if ( wp_using_ext_object_cache() ) {
 			self::fail( 'Migration requires the persistent object cache to be disabled.' );
 		}
 		$savepoint = 'spotlight_' . bin2hex( random_bytes( 8 ) );
-		$acquired = $this->lock();
+		$driver = new \mysqli_driver();
+		$previous_report_mode = $driver->report_mode;
+		$acquired = false;
 		$rollback = '';
 		try {
+			// WordPress would otherwise reconnect and replay a write outside the lost transaction.
+			$driver->report_mode = MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT;
+			$acquired = $this->lock();
 			foreach ( array( $wpdb->options, $wpdb->terms, $wpdb->term_taxonomy, $wpdb->termmeta, $wpdb->term_relationships, $wpdb->postmeta, $wpdb->posts ) as $table ) {
 				$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s', $table ) );
 				if ( 'InnoDB' !== $engine ) {
@@ -50,14 +55,19 @@ final class SpotlightMigration {
 				}
 			}
 			self::sql( 'SAVEPOINT ' . $savepoint );
-			$old = $wpdb->suppress_errors();
 			try {
-				$nested = false !== $wpdb->query( 'ROLLBACK TO SAVEPOINT ' . $savepoint );
-				if ( ! $nested && 1305 !== mysqli_errno( $wpdb->dbh ) ) {
-					self::fail( 'Could not determine transaction ownership: ' . $wpdb->last_error );
+				self::sql( 'ROLLBACK TO SAVEPOINT ' . $savepoint );
+				$nested = true;
+			} catch ( \mysqli_sql_exception $error ) {
+				if ( 1305 !== $error->getCode() ) {
+					throw $error;
 				}
-			} finally {
-				$wpdb->suppress_errors( $old );
+				$nested = false;
+			}
+			if ( $nested && $requires_owned_transaction ) {
+				// A caller's later rollback cannot restore this process's taxonomy and rewrite objects.
+				self::sql( 'RELEASE SAVEPOINT ' . $savepoint );
+				self::fail( 'Public migration changes require a standalone transaction.' );
 			}
 			if ( ! $nested ) {
 				self::sql( 'START TRANSACTION' );
@@ -72,6 +82,14 @@ final class SpotlightMigration {
 			self::sql( $nested ? 'RELEASE SAVEPOINT ' . $savepoint : 'COMMIT' );
 			return $result;
 		} catch ( \Throwable $error ) {
+			if ( $error instanceof \mysqli_sql_exception && in_array( $error->getCode(), array( 2006, 2013, 2055 ), true ) ) {
+				// MySQL discards the transaction and releases its locks when the session ends.
+				$acquired = false;
+				$this->locked = false;
+				$this->lock_key = '';
+				wp_cache_flush();
+				throw new \RuntimeException( 'Migration database connection lost. Inspect persisted state before retrying.', 0, $error );
+			}
 			try {
 				if ( '' !== $rollback ) {
 					self::sql( $rollback );
@@ -92,8 +110,12 @@ final class SpotlightMigration {
 			}
 			throw $error;
 		} finally {
-			if ( $acquired ) {
-				$this->unlock();
+			try {
+				if ( $acquired ) {
+					$this->unlock();
+				}
+			} finally {
+				$driver->report_mode = $previous_report_mode;
 			}
 		}
 	}
@@ -560,7 +582,7 @@ final class SpotlightMigration {
 			}
 			self::log( sprintf( 'SPOTLIGHT 2.0 activated (%d legacy paths mapped).', count( $paths ) ) );
 			return $verification;
-		} );
+		}, requires_owned_transaction: true );
 	}
 
 	/**
@@ -685,7 +707,7 @@ final class SpotlightMigration {
 			}
 			self::log( 'SPOTLIGHT 2.0 rolled back to legacy category reads (staged terms preserved).' );
 			return array( 'active' => Spotlight::active() );
-		} );
+		}, requires_owned_transaction: true );
 	}
 }
 }

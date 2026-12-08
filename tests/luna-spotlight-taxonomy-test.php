@@ -205,7 +205,10 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		wp_set_post_categories( $post_id, array( $old_cat_id, $jp_cat_id ) );
 
 		$migration = new SpotlightMigration();
-		$migration->activate();
+		$migration->stage();
+		$plan = $migration->activate( array(), array( 'dry-run' => true ) );
+		update_option( Spotlight::PATHS, $plan['legacy_paths'] );
+		$this->activate_spotlight_taxonomy();
 		$this->assertTrue( Spotlight::active() );
 
 		// 1. Legacy child category redirects 301 with query string preserved and routing keys stripped.
@@ -305,24 +308,11 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		}
 		wp_delete_post( $blocker_page, true );
 
-		// 7. Real activate succeeds & verify passes; sitemap excludes migrated legacy categories.
-		$verify = $migration->activate();
-		$this->assertTrue( $verify['ok'] );
-		$this->assertTrue( Spotlight::active() );
-		$cat_sitemap_args = Spotlight::sitemap( array(), 'category' );
-		$this->assertContains( $live_cat, $cat_sitemap_args['exclude'] );
-		$this->assertContains( $empty_cat, $cat_sitemap_args['exclude'] );
-
-		// 8. Rollback restores legacy reads while preserving both legacy categories and staged terms.
-		$migration->rollback();
-		$this->assertFalse( Spotlight::active() );
-		$this->assertInstanceOf( WP_Term::class, get_term( $live_cat, 'category' ) );
-		$this->assertInstanceOf( WP_Term::class, get_term( $live_term->term_id, Spotlight::TAX ) );
-
-		// 9. Re-activation after rollback succeeds cleanly.
-		$reverify = $migration->activate();
-		$this->assertTrue( $reverify['ok'] );
-		$this->assertTrue( Spotlight::active() );
+		// The complete cutover and recovery cycle runs in the standalone WP-CLI test.
+		$this->assertTrue( $migration->verify()['ok'] );
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( 'standalone transaction' );
+		$migration->activate();
 	}
 
 	public function test_seo_canonical_ogp_and_json_ld_align_on_public_spotlight_and_hide_drafts(): void {
