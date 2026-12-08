@@ -6,7 +6,8 @@ node_modules/
 scratch/
 production_plugins/*.zip
 color_script*.js
-.gemini/
+.gemini/*
+!.gemini/skills/
 dist/
 test-results/
 vendor/
