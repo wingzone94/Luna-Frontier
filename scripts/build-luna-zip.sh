@@ -38,7 +38,7 @@ rsync -a \
   --exclude='.tmp*/' \
   --exclude='scratch/' \
   --exclude='scripts/' \
-  --exclude='node_modules/' \
+  --exclude='node_modules' \
   --exclude='*.zip' \
   --exclude='production_plugins/' \
   --exclude='/luna-interactive/' \
