@@ -76,6 +76,10 @@ final class Spotlight {
 	}
 
 	public static function sitemap( $args, $taxonomy ) {
+		if ( 'category' === $taxonomy && self::active() ) {
+			$source_ids = array_keys( (array) get_option( 'luna_spotlight_snapshot_v1', array() ) );
+			$args['exclude'] = array_unique( array_merge( wp_parse_id_list( $args['exclude'] ?? array() ), $source_ids ) );
+		}
 		if ( self::TAX === $taxonomy ) {
 			$args['meta_query'][] = array( 'key' => self::STATE, 'value' => array( 'published', 'archived' ), 'compare' => 'IN' );
 		}
@@ -88,7 +92,15 @@ final class Spotlight {
 		}
 		$old = get_queried_object();
 		$terms = get_terms( array( 'taxonomy' => self::TAX, 'hide_empty' => false, 'meta_key' => '_luna_spotlight_source_category', 'meta_value' => $old->term_id, 'number' => 2 ) );
-		if ( is_wp_error( $terms ) || 1 !== count( $terms ) || ! self::public_term( $terms[0] ) ) {
+		if ( is_wp_error( $terms ) || 1 !== count( $terms ) ) {
+			return;
+		}
+		if ( ! self::public_term( $terms[0] ) ) {
+			global $wp_query;
+			$wp_query->set_404();
+			status_header( 404 );
+			nocache_headers();
+			remove_action( 'template_redirect', 'redirect_canonical' );
 			return;
 		}
 		$url = get_term_link( $terms[0] );

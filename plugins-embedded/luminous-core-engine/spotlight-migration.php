@@ -8,6 +8,24 @@ defined( 'WP_CLI' ) && WP_CLI || exit;
 
 final class SpotlightMigration {
 	private const SOURCE = '_luna_spotlight_source_category';
+	private bool $locked = false;
+
+	private function lock(): void {
+		global $wpdb;
+		if ( $this->locked ) {
+			return;
+		}
+		$key = 'luna_spotlight_' . md5( DB_NAME . $wpdb->prefix );
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $key ) ) ) {
+			\WP_CLI::error( 'Another migration is running.' );
+		}
+		$this->locked = true;
+		// The database also releases the lock if the CLI process is interrupted.
+		register_shutdown_function( static function () use ( $wpdb, $key ) {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key ) );
+		} );
+	}
+
 	private const BACKUP = 'luna_spotlight_snapshot_v1';
 
 	private static function checked( $result ) {
@@ -68,6 +86,7 @@ final class SpotlightMigration {
 		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) || Spotlight::active() ) {
 			\WP_CLI::error( 'Requires an isolated local/development site with legacy reads.' );
 		}
+		$this->lock();
 		$rows = self::snapshot();
 		add_option( self::BACKUP, $rows, '', false );
 		if ( $rows !== get_option( self::BACKUP ) ) {
@@ -76,15 +95,21 @@ final class SpotlightMigration {
 		foreach ( $rows as $source => $row ) {
 			$term = get_term_by( 'slug', $row['slug'], Spotlight::TAX );
 			if ( ! $term ) {
+				global $wpdb;
+				$wpdb->query( 'START TRANSACTION' );
 				$created = self::checked( wp_insert_term( $row['name'], Spotlight::TAX, array( 'slug' => $row['slug'], 'description' => $row['description'] ) ) );
 				$id = (int) $created['term_id'];
-				self::checked( add_term_meta( $id, self::SOURCE, $source, true ) );
+				if ( ! self::checked( add_term_meta( $id, self::SOURCE, $source, true ) ) ) {
+					\WP_CLI::error( 'Could not record source mapping.' );
+				}
+				self::checked( add_term_meta( $id, '_luna_spotlight_source_url', $row['url'], true ) );
+				self::checked( add_term_meta( $id, '_m3_color', sanitize_hex_color( $row['color'] ), true ) );
+				self::checked( add_term_meta( $id, Spotlight::STATE, 'published', true ) );
+				self::checked( add_term_meta( $id, '_luna_spotlight_featured', 1, true ) );
+				$wpdb->query( 'COMMIT' );
 			} else {
 				$id = $term->term_id;
 			}
-			update_term_meta( $id, '_luna_spotlight_source_url', $row['url'] );
-			update_term_meta( $id, '_m3_color', sanitize_hex_color( $row['color'] ) );
-			update_term_meta( $id, Spotlight::STATE, 'published' );
 			foreach ( array_chunk( array_diff( $row['ids'], self::members( $id, Spotlight::TAX ) ), 100 ) as $batch ) {
 				foreach ( $batch as $post_id ) {
 					if ( 'post' !== get_post_type( $post_id ) ) {
@@ -116,6 +141,7 @@ final class SpotlightMigration {
 		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
 			\WP_CLI::error( 'Requires an isolated local/development site.' );
 		}
+		$this->lock();
 		delete_option( Spotlight::VERSION );
 		delete_transient( 'node_spotlight_categories_cache' );
 		unregister_taxonomy( Spotlight::TAX );
