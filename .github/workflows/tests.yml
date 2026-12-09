@@ -189,6 +189,13 @@ jobs:
           node --test --test-reporter=tap scripts/article-spoiler-browser.test.mjs | tee "$RUNNER_TEMP/article.tap"
           grep -Fxq '# pass 8' "$RUNNER_TEMP/article.tap"
           grep -Fxq '# skipped 0' "$RUNNER_TEMP/article.tap"
+          # Force WordPress to resolve the packaged assets fallback for fresh requests.
+          (
+            manifest=/tmp/wp-core/wp-content/themes/luna-frontier/dist/.vite/manifest.json
+            mv "$manifest" "$manifest.disabled"
+            trap 'mv "$manifest.disabled" "$manifest"' EXIT
+            node --test scripts/article-fallback.test.mjs
+          )
 
       - name: Run PHP regression scripts
         env:
