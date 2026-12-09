@@ -234,12 +234,14 @@ final class Luna_Spotlight_Taxonomy_Test extends WP_UnitTestCase {
 		$normal_res  = Spotlight::resolve_legacy_redirect( $normal_path, $normal_cat );
 		$this->assertSame( 'none', $normal_res['action'] );
 
-		// 5. Draft spotlight term returns 404 (no leak).
+		// 5. A draft target keeps the public legacy category and its sitemap entry.
 		$mapped_terms = get_terms( array( 'taxonomy' => Spotlight::TAX, 'hide_empty' => false, 'meta_key' => SpotlightMigration::SOURCE, 'meta_value' => $old_cat_id ) );
 		update_term_meta( $mapped_terms[0]->term_id, Spotlight::STATE, 'draft' );
 		$draft_res = Spotlight::resolve_legacy_redirect( $old_path, $old_cat_id );
-		$this->assertSame( '404', $draft_res['action'] );
-		$this->assertSame( 404, $draft_res['status'] );
+		$this->assertSame( 'none', $draft_res['action'] );
+		$this->assertSame( '404', Spotlight::resolve_legacy_redirect( trailingslashit( $old_path ) . 'page/99/' )['action'] );
+		$this->assertNotContains( $old_cat_id, Spotlight::sitemap( array(), 'category' )['exclude'] );
+		$this->assertContains( $jp_cat_id, Spotlight::sitemap( array(), 'category' )['exclude'] );
 	}
 
 	public function test_migration_dry_run_stage_verify_activate_and_rollback_safety(): void {

@@ -474,6 +474,19 @@ def rehearse(site, base):
         == "404"
     )
     term = str(active[0][-1][0])
+    wp("term", "meta", "update", term, "_luna_spotlight_state", "draft")
+    check_http(False, IDS)
+    for url in (NEW, OLD + "page/999/"):
+        status = subprocess.check_output(
+            ["curl", "-sS", "-o", os.devnull, "-w", "%{http_code}", base + url],
+            text=True,
+        )
+        assert status == "404", (url, status)
+    sitemap = subprocess.check_output(["curl", "-fsS", base + "/wp-sitemap-taxonomies-category-1.xml"], text=True)
+    assert base + OLD in sitemap
+    wp("term", "meta", "update", term, "_luna_spotlight_state", "published")
+    check_http(True, IDS)
+    print("Draft target stays private; legacy URL and sitemap remain available until publication")
     fault.write_text("""<?php
         add_action('deleted_option',static function($key){
             if($key==='luna_spotlight_migration_version') throw new RuntimeException('fixture rollback failure');

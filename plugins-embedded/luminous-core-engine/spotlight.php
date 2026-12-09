@@ -240,8 +240,30 @@ final class Spotlight {
 
 	public static function sitemap( $args, $taxonomy ) {
 		if ( 'category' === $taxonomy && self::active() ) {
-			$source_ids = array_values( (array) get_option( self::PATHS, array() ) );
-			$args['exclude'] = array_unique( array_merge( wp_parse_id_list( $args['exclude'] ?? array() ), $source_ids ) );
+			$source_ids = wp_parse_id_list( array_values( (array) get_option( self::PATHS, array() ) ) );
+			if ( $source_ids ) {
+				$terms = get_terms(
+					array(
+						'taxonomy'   => self::TAX,
+						'hide_empty' => false,
+						'meta_query' => array(
+							array( 'key' => '_luna_spotlight_source_category', 'value' => $source_ids, 'compare' => 'IN' ),
+						),
+					)
+				);
+				$by_source = array();
+				foreach ( is_wp_error( $terms ) ? array() : $terms as $term ) {
+					$source = (int) get_term_meta( $term->term_id, '_luna_spotlight_source_category', true );
+					$by_source[ $source ][] = $term;
+				}
+				$excluded = wp_parse_id_list( $args['exclude'] ?? array() );
+				foreach ( $by_source as $source => $targets ) {
+					if ( 1 === count( $targets ) && self::public_term( $targets[0] ) ) {
+						$excluded[] = $source;
+					}
+				}
+				$args['exclude'] = array_values( array_unique( $excluded ) );
+			}
 		}
 		if ( self::TAX === $taxonomy ) {
 			$args['meta_query'][] = array( 'key' => self::STATE, 'value' => array( 'published', 'archived' ), 'compare' => 'IN' );
@@ -338,7 +360,10 @@ final class Spotlight {
 		}
 		$target_term = $terms[0];
 		if ( ! self::public_term( $target_term ) ) {
-			return array( 'action' => '404', 'url' => '', 'status' => 404 );
+			// Keep the existing public category available until its replacement is public.
+			return $queried_cat_id === $old_id
+				? array( 'action' => 'none', 'url' => '', 'status' => 0 )
+				: array( 'action' => '404', 'url' => '', 'status' => 404 );
 		}
 		$url = get_term_link( $target_term );
 		if ( is_wp_error( $url ) ) {
