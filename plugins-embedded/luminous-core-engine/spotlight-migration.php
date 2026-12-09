@@ -6,6 +6,8 @@ namespace LuminousCore\Engine;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/spotlight-approval.php';
+
 if ( ! class_exists( __NAMESPACE__ . '\\SpotlightMigration', false ) ) {
 final class SpotlightMigration {
 	public const SOURCE = '_luna_spotlight_source_category';
@@ -13,16 +15,23 @@ final class SpotlightMigration {
 
 	private bool $locked = false;
 	private string $lock_key = '';
-	/** Write access outside a rehearsal site awaits an approved operations contract. */
+	/** Protected writes require a signed and recorded approval. */
 	private function assert_write_environment( array $args, bool $legacy ): void {
 		if ( 'cli' !== PHP_SAPI ) {
 			self::fail( 'Migration writes require a CLI process.' );
 		}
-		if ( ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
-			self::fail( 'Production/staging migration is disabled pending operator approval.' );
+		if ( SpotlightApproval::write_required() ) {
+			if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'LUNA_SPOTLIGHT_APPROVAL_POLICY' ) || empty( $args['approval'] ) ) {
+				self::fail( 'Production/staging migration is disabled pending operator approval.' );
+			}
+			if ( ! in_array( wp_get_environment_type(), array( 'production', 'staging' ), true ) || ! empty( $args['refresh-snapshot'] ) ) {
+				self::fail( 'SPOTLIGHT approval: invalid protected environment or snapshot refresh.' );
+			}
+		} elseif ( isset( $args['approval'] ) ) {
+			self::fail( 'Protected approvals cannot be used on a rehearsal site.' );
 		}
 		if ( array_intersect( array_keys( $args ), array( 'allow-production', 'confirm-host', 'backup-verified', 'confirm-token' ) ) ) {
-			self::fail( 'Production approval flags cannot authorize a rehearsal.' );
+			self::fail( 'SPOTLIGHT approval: legacy production flags cannot authorize migration.' );
 		}
 		if ( $legacy && Spotlight::active() ) {
 			self::fail( 'Requires legacy reads.' );
@@ -34,7 +43,7 @@ final class SpotlightMigration {
 	}
 
 	/** A SAVEPOINT survives a statement only inside a caller-owned transaction. */
-	private function atomic( callable $operation, bool $requires_owned_transaction = false ): array {
+	private function atomic( callable $operation, string $verb, array $args ): array {
 		global $wpdb;
 		if ( wp_using_ext_object_cache() ) {
 			self::fail( 'Migration requires the persistent object cache to be disabled.' );
@@ -44,6 +53,9 @@ final class SpotlightMigration {
 		$previous_report_mode = $driver->report_mode;
 		$acquired = false;
 		$rollback = '';
+		$protected = SpotlightApproval::write_required();
+		$authorization = null;
+		$previous_suppression = $protected ? $wpdb->suppress_errors( true ) : null;
 		try {
 			// WordPress would otherwise reconnect and replay a write outside the lost transaction.
 			$driver->report_mode = MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT;
@@ -64,7 +76,7 @@ final class SpotlightMigration {
 				}
 				$nested = false;
 			}
-			if ( $nested && $requires_owned_transaction ) {
+			if ( $nested && ( $protected || 'stage' !== $verb ) ) {
 				// A caller's later rollback cannot restore this process's taxonomy and rewrite objects.
 				self::sql( 'RELEASE SAVEPOINT ' . $savepoint );
 				self::fail( 'Public migration changes require a standalone transaction.' );
@@ -78,10 +90,25 @@ final class SpotlightMigration {
 				add_filter( 'query', array( self::class, 'invalidate_on_rollback' ) );
 			}
 			$before = self::public_options();
+			if ( $protected ) {
+				$authorization = SpotlightApproval::claim( $verb, $args['approval'], SpotlightApproval::state() );
+			}
 			$result = $operation();
+			if ( $authorization ) {
+				$authorization->check_result( SpotlightApproval::state() );
+			}
 			self::sql( $nested ? 'RELEASE SAVEPOINT ' . $savepoint : 'COMMIT' );
+			$rollback = '';
+			if ( $authorization ) {
+				$authorization->record( 'committed' );
+			}
 			return $result;
 		} catch ( \Throwable $error ) {
+			try {
+				$authorization?->record( 'stopped' );
+			} catch ( \Throwable $audit_error ) {
+				// A failed audit append must never prevent transaction recovery.
+			}
 			if ( $error instanceof \mysqli_sql_exception && in_array( $error->getCode(), array( 2006, 2013, 2055 ), true ) ) {
 				// MySQL discards the transaction and releases its locks when the session ends.
 				$acquired = false;
@@ -116,6 +143,9 @@ final class SpotlightMigration {
 				}
 			} finally {
 				$driver->report_mode = $previous_report_mode;
+				if ( null !== $previous_suppression ) {
+					$wpdb->suppress_errors( $previous_suppression );
+				}
 			}
 		}
 	}
@@ -214,7 +244,7 @@ final class SpotlightMigration {
 	 *   rows: array<int, array{name: string, slug: string, description: string, url: string, color: string, ids: int[], target_state: string, target_featured: int}>
 	 * }
 	 */
-	public static function inspect( bool $strict = true ): array {
+	public static function inspect( bool $strict = true, bool $emit_warnings = true ): array {
 		$parents           = self::checked( get_terms( array( 'taxonomy' => 'category', 'hide_empty' => false, 'fields' => 'id=>parent' ) ) );
 		$orphan_categories = array();
 		foreach ( $parents as $id => $parent ) {
@@ -277,13 +307,13 @@ final class SpotlightMigration {
 			}
 		}
 
-		if ( array() !== $root_only ) {
+		if ( $emit_warnings && array() !== $root_only ) {
 			self::warn( 'Parent-only object IDs: ' . implode( ',', $root_only ) );
 		}
 		if ( $strict && $orphan_spotlight_terms ) {
 			self::fail( 'Orphan spotlight source mapping.' );
 		}
-		if ( array() !== $orphan_spotlight_terms ) {
+		if ( $emit_warnings && array() !== $orphan_spotlight_terms ) {
 			self::warn( 'Orphan spotlight terms referencing missing source categories: ' . count( $orphan_spotlight_terms ) );
 		}
 
@@ -302,7 +332,7 @@ final class SpotlightMigration {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function snapshot(): array {
-		return self::inspect( true )['rows'];
+		return self::inspect( true, ! SpotlightApproval::write_required() )['rows'];
 	}
 
 	/**
@@ -333,7 +363,12 @@ final class SpotlightMigration {
 	 *
 	 *     wp luna spotlight audit
 	 */
-	public function audit(): array {
+	public function audit( array $args = array(), array $assoc_args = array() ): array {
+		if ( ! empty( $assoc_args['approval-state'] ) ) {
+			$report = array( 'target' => SpotlightApproval::identity(), 'state' => SpotlightApproval::state() );
+			self::line( wp_json_encode( $report, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) );
+			return $report;
+		}
 		$report = self::inspect( true );
 		self::line( wp_json_encode( $report, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) );
 		return $report;
@@ -414,7 +449,7 @@ final class SpotlightMigration {
 		return $this->atomic( function () use ( $assoc_args, $refresh, $summary ) {
 			$this->assert_write_environment( $assoc_args, true );
 			return $this->stage_rows( $refresh, $summary );
-		} );
+		}, 'stage', $assoc_args );
 	}
 
 	/** Plan only changes owned by the importer. Target-side edits take precedence. */
@@ -582,7 +617,7 @@ final class SpotlightMigration {
 			}
 			self::log( sprintf( 'SPOTLIGHT 2.0 activated (%d legacy paths mapped).', count( $paths ) ) );
 			return $verification;
-		}, requires_owned_transaction: true );
+		}, 'activate', $assoc_args );
 	}
 
 	/**
@@ -591,7 +626,7 @@ final class SpotlightMigration {
 	 * @return array<string, mixed>
 	 */
 	public function verify_state(): array {
-		$inspection = self::inspect( false );
+		$inspection = self::inspect( false, ! SpotlightApproval::write_required() );
 		$rows       = $inspection['rows'];
 		$errors     = array();
 		$compared   = array();
@@ -707,7 +742,7 @@ final class SpotlightMigration {
 			}
 			self::log( 'SPOTLIGHT 2.0 rolled back to legacy category reads (staged terms preserved).' );
 			return array( 'active' => Spotlight::active() );
-		}, requires_owned_transaction: true );
+		}, 'rollback', $assoc_args );
 	}
 }
 }
@@ -716,8 +751,9 @@ if ( defined( 'WP_CLI' ) && WP_CLI && ! defined( 'LUMINOUS_CORE_SPOTLIGHT_CLI_RE
 	define( 'LUMINOUS_CORE_SPOTLIGHT_CLI_REGISTERED', true );
 	$service = new SpotlightMigration();
 	foreach ( array( 'audit', 'stage', 'activate', 'verify', 'rollback' ) as $command ) {
-		$options = array();
+		$options = 'audit' === $command ? array( array( 'type' => 'flag', 'name' => 'approval-state', 'optional' => true ) ) : array();
 		if ( in_array( $command, array( 'stage', 'activate', 'rollback' ), true ) ) {
+			$options[] = array( 'type' => 'assoc', 'name' => 'approval', 'optional' => true );
 			foreach ( array( 'allow-production' => 'flag', 'confirm-host' => 'assoc', 'backup-verified' => 'assoc', 'confirm-token' => 'assoc' ) as $name => $type ) {
 				$options[] = array( 'type' => $type, 'name' => $name, 'optional' => true );
 			}
@@ -731,7 +767,12 @@ if ( defined( 'WP_CLI' ) && WP_CLI && ! defined( 'LUMINOUS_CORE_SPOTLIGHT_CLI_RE
 			try {
 				$service->$command( $args, $flags );
 			} catch ( \Throwable $error ) {
-				\WP_CLI::error( $error->getMessage() );
+				$protected = SpotlightApproval::write_required() && in_array( $command, array( 'stage', 'activate', 'rollback' ), true ) && empty( $flags['dry-run'] );
+				$message = $error->getMessage();
+				if ( $protected && ! str_starts_with( $message, 'SPOTLIGHT approval: ' ) && ! str_starts_with( $message, 'Production/staging migration is disabled' ) ) {
+					$message = 'Protected migration stopped. Inspect the ledger and persisted state before any further write.';
+				}
+				\WP_CLI::error( $message );
 			}
 		}, array( 'synopsis' => $options ) );
 	}

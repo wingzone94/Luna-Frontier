@@ -8,6 +8,6 @@ output=$(cd "$(dirname "$output")" && pwd)/$(basename "$output")
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 mkdir "$staging/node-library"
-rsync -a --exclude='.DS_Store' "$repo_dir/plugins-embedded/node-library/" "$staging/node-library/"
+git -C "$repo_dir/plugins-embedded/node-library" ls-files -z . | rsync -a --no-links --from0 --files-from=- --exclude='.DS_Store' "$repo_dir/plugins-embedded/node-library/" "$staging/node-library/"
 (cd "$staging" && zip -qr "$staging/library.zip" node-library)
 mv "$staging/library.zip" "$output"

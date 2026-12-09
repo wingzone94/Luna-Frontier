@@ -21,9 +21,10 @@ fi
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
-mkdir -p "$tmpdir/luna-frontier"
+mkdir -p "$tmpdir/source" "$tmpdir/luna-frontier"
+git -C "$repo_dir" ls-files -z | rsync -a --no-links --from0 --files-from=- "$repo_dir/" "$tmpdir/source/"
 
-rsync -a \
+rsync -a --no-links \
   --exclude='.git' \
   --exclude='.git/' \
   --exclude='.github/' \
@@ -39,6 +40,13 @@ rsync -a \
   --exclude='scratch/' \
   --exclude='scripts/' \
   --exclude='node_modules' \
+  --exclude='/.env*' \
+  --exclude='wp-config*.php' \
+  --exclude='*.pem' \
+  --exclude='*.key' \
+  --exclude='*.p12' \
+  --exclude='*.sql' \
+  --exclude='/dist/' \
   --exclude='*.zip' \
   --exclude='production_plugins/' \
   --exclude='/luna-interactive/' \
@@ -95,7 +103,14 @@ rsync -a \
   --exclude='*.otf' \
   --exclude='*.woff' \
   --exclude='*.woff2' \
-  "$repo_dir/" "$tmpdir/luna-frontier/"
+  "$tmpdir/source/" "$tmpdir/luna-frontier/"
 
-cd "$tmpdir"
-zip -qr "$repo_dir/luna.zip" luna-frontier
+# dist is generated and intentionally outside the Git index. Keep its dot-manifest.
+rsync -a --no-links "$repo_dir/dist/" "$tmpdir/luna-frontier/dist/"
+test -f "$tmpdir/luna-frontier/dist/.vite/manifest.json"
+(cd "$tmpdir" && zip -qr "$tmpdir/luna.zip" luna-frontier)
+if [ "$(wc -c < "$tmpdir/luna.zip")" -ge 10485760 ]; then
+  echo 'Error: luna.zip must be smaller than 10 MiB.' >&2
+  exit 1
+fi
+mv "$tmpdir/luna.zip" "$repo_dir/luna.zip"

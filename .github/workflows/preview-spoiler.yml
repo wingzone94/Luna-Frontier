@@ -6,6 +6,8 @@ on:
       - work/luna-21-preview-2-ci
   pull_request:
     paths:
+      - 'style.css'
+      - 'scripts/build-luna-release-assets.sh'
       - '.github/workflows/preview-spoiler.yml'
       - 'inc/toc-engine.php'
       - 'inc/luna/reading-aside.php'

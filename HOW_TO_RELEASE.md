@@ -40,7 +40,7 @@ Text Domain: node
 - `Theme Name` は **Luna Frontier** であること。
 - `Template:` ヘッダーが存在しないこと。
 - リリース対象の PR で `style.css` と `plugins-embedded/node-library/node-library.php` の `Version` をそれぞれパッチ分だけ上げる。Library の `NODE_LIBRARY_VERSION` もヘッダーに合わせる。ワークフローはヘッダーを書き換えない。
-- ブランチにコミットされている `build.json` の `version` / `build_id` は、公開済み Release の値とは別に残りうる。`build_id` はワークフローのパッケージ生成時に刻印する。
+- 2.1.0のソースに含む `build.json` の `version` は `style.css` と揃え、未刻印の `build_id` と `built_at` は空にする。`build_id` はワークフローのパッケージ生成時に刻印する。
 
 ## 2. アセットのビルド
 
@@ -120,7 +120,16 @@ bash scripts/build-luna-zip.sh
 2. 作業ブランチから `master` へ PR を作り、Tests が成功してからマージする。
 3. `master` へ直接 push しない。旧配布ブランチや旧Nodeの配布物も触らない。
 4. マージ後、`master` 上で Actions の **Release Luna Frontier**（`workflow_dispatch`）を実行する。このワークフローが `dist` のビルド、`build.json` の刻印、`luna.zip`、PHPUnit のパッケージ検査、不変タグ、Release を行う。
-5. タグは `luna-frontier-v{version}-{build_id}`。既存タグは動かさない。Asset は `luna.zip`、`node-library.zip`、`luna-release.json` の3つ。JSON には `plugin_version` と両 ZIP の SHA-256（`sha256`、`plugin_sha256`）を収録する。
+5. タグは `luna-frontier-v{version}-{build_id}`。既存タグは動かさない。Asset は `luna.zip`、`node-library.zip`、`luna-interactive.zip`、`luna-release.json`、`SHA256SUMS` の5つ。既存クライアント用の `tag`、`version`、`build_id`、`asset`、`sha256`、`plugin_version`、`plugin_sha256` を維持する。Interactiveと出典コミットは追加項目。
+6. 正式ワークフローは明示承認後に実行する。マージでSHAが変わった場合は、master上で同一SHAのCIの成功とパッケージ検証を確認してから実行する。タグ作成後はRelease内のZIPと `SHA256SUMS` を照合し、WordPressの更新画面を確認する。
+
+### 2.1.0 配布前チェック
+
+- PR #191とmasterの先端を確認する。候補SHA、PHPUnit・Node・ブラウザ・Preview専用試験の成功／失敗／スキップ件数を記録する。
+- 隔離したクリーンなチェックアウトで、通常のテストと表示確認を先に済ませる。同じチェックアウトで `bun install --frozen-lockfile`、`bun run build`、`bash scripts/build-luna-release-assets.sh`、`vendor/bin/phpunit --filter Luna_Release_Package_Test` を実行する。配布候補を既存Releaseへ添付しない。
+- ZIPと `luna-release.json` を同じ検証ディレクトリに集めて `shasum -a 256 -c SHA256SUMS`。各ZIPの展開、正しいルート、Vite manifest、全同梱ソースとの一致、テーマZIPの10 MiB未満、Editor・開発依存・リンクの除外を確認する。
+- Luna Library 1.7.3、Luna Interactive 1.5.1を先にバージョン照合する。どちらもテーマの2.1.0と独立した版番号。Engine 1.4.0は同梱で、独立配布ZIPの追加は別承認。
+- 2.1.0配布とSPOTLIGHTの切替は個別に判定する。旧特集表示の互換性を確認でき、配布側の条件を満たす場合は、切替を延期してテーマだけ公開できる。移行当日の手順は [SPOTLIGHT運用手順](docs/spotlight-migration-operations.md) を参照。
 6. 承認なしにこのワークフローを実行しない。
 
 ## 7. 更新判定の整合性確認

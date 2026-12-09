@@ -4,7 +4,7 @@ name: Release Luna Frontier
 # luna-frontier-v{version}-{build_id} に対する Release を作る。
 #
 # - push では動かない。ブランチ HEAD は ZIP の配信元にしない。
-# - Asset は luna.zip、node-library.zip、両 ZIP の sha256 を持つ luna-release.json。
+# - Asset はテーマZIP、Library／Interactive単体ZIP、luna-release.json、SHA256SUMS。
 #   sha256 を ZIP 内 build.json に書くと自己言及になり一致しないため、必ず luna-release.json のみが保持する。
 # - タグの再作成・移動はしない（既存タグがあれば失敗終了）。
 # - Luna Library 単体版は production_plugins/node-library.zip を同じ Release で配布する。
@@ -127,18 +127,9 @@ jobs:
           bun install --frozen-lockfile || bun install
           bun run build
 
-      - name: Update build.json
-        run: |
-          printf '{\n    "build_id": "%s",\n    "built_at": "%s",\n    "version": "%s"\n}\n' \
-            "$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)" \
-            "$(date -u +%FT%TZ)" \
-            "$(grep -m1 '^Version:' style.css | awk '{print $2}')" > build.json
-
-      - name: Create luna.zip
-        run: bash scripts/build-luna-zip.sh
-
-      - name: Build standalone node-library.zip
-        run: bash scripts/build-library-zip.sh
+      - name: Prepare stable release assets
+        id: meta
+        run: bash scripts/build-luna-release-assets.sh
 
       - name: Verify release package (phpunit)
         env:
@@ -148,38 +139,6 @@ jobs:
           NODE_TEST_DB_PASSWORD: root
           NODE_TEST_WP_CORE_DIR: /tmp/wp-core
         run: vendor/bin/phpunit --filter Luna_Release_Package_Test
-
-      - name: Create luna-release.json
-        id: meta
-        run: |
-          version="$(grep -m1 '^Version:' style.css | awk '{print $2}')"
-          plugin_version="$(grep -m1 '^ \* Version:' plugins-embedded/node-library/node-library.php | awk '{print $3}')"
-          build_id="$(php -r 'echo json_decode(file_get_contents("build.json"), true)["build_id"];')"
-          sha256="$(shasum -a 256 luna.zip | awk '{print $1}')"
-          plugin_sha256="$(shasum -a 256 production_plugins/node-library.zip | awk '{print $1}')"
-          tag="luna-frontier-v${version}-${build_id}"
-
-          if ! echo "$sha256" | grep -Eq '^[a-f0-9]{64}$'; then
-            echo "sha256 is not a 64-hex digest: $sha256"
-            exit 1
-          fi
-
-          if [[ ! "$plugin_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$plugin_sha256" =~ ^[a-f0-9]{64}$ ]]; then
-            echo "Invalid Luna Library version or SHA-256"
-            exit 1
-          fi
-
-          jq -n \
-            --arg tag "$tag" \
-            --arg version "$version" \
-            --arg plugin_version "$plugin_version" \
-            --arg plugin_sha256 "$plugin_sha256" \
-            --arg build_id "$build_id" \
-            --arg sha256 "$sha256" \
-            '{tag: $tag, version: $version, build_id: $build_id, asset: "luna.zip", sha256: $sha256, plugin_version: $plugin_version, plugin_sha256: $plugin_sha256}' \
-            > luna-release.json
-
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Fail if tag already exists
         run: |
@@ -202,9 +161,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
+          notes=(--notes "配布ファイルの SHA-256 は SHA256SUMS を参照してください。")
+          if [[ "$TAG" == luna-frontier-v2.1.0-* ]]; then
+            notes=(--notes-file docs/luna-2.1-release-notes.md)
+          fi
           gh release create "$TAG" \
-            luna.zip production_plugins/node-library.zip luna-release.json \
+            luna.zip production_plugins/node-library.zip production_plugins/luna-interactive.zip luna-release.json SHA256SUMS \
             --repo wingzone94/Luna-Frontier \
             --latest \
             --title "Luna Frontier $TAG" \
-            --notes "Luna Frontier release asset. sha256 は luna-release.json を参照してください。"
+            "${notes[@]}"

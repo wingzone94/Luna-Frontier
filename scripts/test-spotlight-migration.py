@@ -1,5 +1,8 @@
 """Exercise the real CLI and HTTP entry points on an empty, disposable MySQL DB."""
 
+import base64
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 IDS = [4136, 4197, 4291, 4447, 4486, 4548]
@@ -22,6 +26,134 @@ SLUGS = [
 TAX = "luna_spotlight"
 OLD = "/category/spotlight/fortnite-c8s1/"
 NEW = "/spotlight/fortnite-c8s1/"
+
+
+def rehearse_approval(site, wp, command, check_http):
+    """Use ephemeral signing keys on a disposable DB, with the protected gate on."""
+    files = site.parent.resolve()
+    engine = ROOT / "plugins-embedded/luminous-core-engine"
+    keys = json.loads(subprocess.check_output(
+        ["php", "-r", """
+        for ($i = 0; $i < 3; ++$i) {
+            $pair = sodium_crypto_sign_keypair();
+            $keys[] = [base64_encode(sodium_crypto_sign_publickey($pair)),
+                base64_encode(sodium_crypto_sign_secretkey($pair))];
+        }
+        echo json_encode($keys);
+        """], text=True,
+    ))
+
+    def sign(path, payload, role):
+        # Fixture-only keys enter via stdin and are never part of WP-CLI configuration.
+        path.write_text(subprocess.check_output(
+            ["php", "-r", """
+            [$payload, $key] = json_decode(stream_get_contents(STDIN), true);
+            $body = json_encode($payload, JSON_UNESCAPED_SLASHES);
+            echo json_encode(['payload' => base64_encode($body),
+                'signature' => base64_encode(sodium_crypto_sign_detached($body, base64_decode($key)))]);
+            """],
+            input=json.dumps([payload, keys[role][1]]), text=True,
+        ))
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def fingerprint():
+        return json.loads(command("audit", "--approval-state"))
+
+    before = fingerprint()["state"]
+    command("activate")
+    active = fingerprint()["state"]
+    command("rollback")
+    rolled_back = fingerprint()["state"]
+    # An older, valid activation may have already stored the legacy path map.
+    assert before == rolled_back
+    wp("config", "set", "WP_ENVIRONMENT_TYPE", "staging")
+    target = fingerprint()["target"]
+    release_sha = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+    receipt, grant, backup, ledger = (files / name for name in ("receipt", "grant", "backup", "ledger"))
+    backup.write_bytes(b"isolated fixture: no site data")
+    ledger.touch()
+    backup_hash = hashlib.sha256(backup.read_bytes()).hexdigest()
+    restored = dict(target, database=target["database"] + "_restored")
+    transitions = {
+        "stage": (before, before),
+        "activate": (before, active),
+        "rollback": (active, rolled_back),
+    }
+    evidence = {
+        "format": "luna-spotlight-restore-v1", "result": "passed", "backup_sha256": backup_hash,
+        "source_target": target, "restored_target": restored, "release_sha": release_sha,
+        "rehearsal": {name: {"before_sha256": old["sha256"], "after_sha256": new["sha256"]}
+                      for name, (old, new) in transitions.items()},
+    }
+    receipt_hash = sign(receipt, evidence, 2)
+    policy = {
+        "forward_key": keys[0][0], "rollback_key": keys[1][0], "restore_key": keys[2][0],
+        "release_sha": release_sha, "backup": str(backup), "receipt": str(receipt), "ledger": str(ledger),
+        "target": target,
+        "engine_files": {name: hashlib.sha256((engine / name).read_bytes()).hexdigest()
+                         for name in ("luminous-core-engine.php", "spotlight.php", "spotlight-migration.php",
+                                      "spotlight-approval.php")},
+    }
+    policy_literal = "json_decode(base64_decode('" + base64.b64encode(
+        json.dumps(policy).encode()).decode() + "'),true)"
+    wp("config", "set", "LUNA_SPOTLIGHT_APPROVAL_POLICY", policy_literal, "--raw")
+
+    def approval(operation, number, role=0, **overrides):
+        start, end = transitions[operation]
+        now = int(time.time())
+        payload = {
+            "format": "luna-spotlight-approval-v1", "id": f"{number:032x}", "operation": operation,
+            "issued_at": now - 5, "expires_at": now + 600, "target": target, "release_sha": release_sha,
+            "features": start["features"], "before_sha256": start["sha256"], "after_sha256": end["sha256"],
+            "backup_sha256": backup_hash, "receipt_sha256": receipt_hash,
+        }
+        payload.update(overrides)
+        sign(grant, payload, role)
+        return "--approval=" + str(grant)
+
+    command("stage", approval("stage", 1, expires_at=0), error="expired")
+    command("stage", approval("stage", 2, target=dict(target, prefix="wrong_")), error="differs")
+    command("stage", approval("stage", 3, release_sha="0" * 40), error="differs")
+    command("stage", approval("stage", 4, backup_sha256="0" * 64), error="restoration evidence")
+    command("stage", approval("stage", 5, features=[-1]), error="differs")
+    command("stage", approval("stage", 6, role=1), error="invalid signature")
+    raw_backup = backup.read_bytes()
+    backup.write_bytes(b"changed")
+    command("stage", approval("stage", 13), error="restoration evidence")
+    backup.write_bytes(raw_backup)
+    with ledger.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        command("stage", approval("stage", 14), error="ledger unavailable or busy")
+    assert fingerprint()["state"] == before and ledger.stat().st_size == 0
+
+    wrong_after = "f" * 64
+    evidence["rehearsal"]["activate"]["after_sha256"] = wrong_after
+    receipt_hash = sign(receipt, evidence, 2)
+    command("activate", approval("activate", 15, after_sha256=wrong_after), error="write result differs")
+    assert fingerprint()["state"] == before and check_http(False, IDS)
+    evidence["rehearsal"]["activate"]["after_sha256"] = active["sha256"]
+    receipt_hash = sign(receipt, evidence, 2)
+
+    stage = approval("stage", 7)
+    command("stage", stage)
+    command("stage", stage, error="already consumed")
+    assert fingerprint()["state"] == before
+    command("activate", approval("activate", 8))
+    assert fingerprint()["state"] == active and check_http(True, IDS)
+    activation_id = f"{8:032x}"
+    command("rollback", approval("rollback", 9, activation_id=activation_id), error="invalid signature")
+    command("rollback", approval("rollback", 10, role=1, activation_id="0" * 32), error="bound activation")
+    command("rollback", approval("rollback", 11, role=1, activation_id=activation_id))
+    assert fingerprint()["state"] == rolled_back and check_http(False, IDS)
+    command("activate", approval("activate", 12))
+    assert fingerprint()["state"] == active and check_http(True, IDS)
+    assert [json.loads(line)["event"] for line in ledger.read_text().splitlines()] == [
+        "begin", "stopped",
+    ] + ["begin", "ready", "committed"] * 4
+    wp("config", "delete", "LUNA_SPOTLIGHT_APPROVAL_POLICY")
+    wp("config", "set", "WP_ENVIRONMENT_TYPE", "development")
+    command("rollback")
+    print("Signed protected stage, activation, rollback and retry gates checked")
 
 
 def rehearse(site, base):
@@ -349,6 +481,7 @@ def rehearse(site, base):
         ),
     )
     command("rollback")
+    rehearse_approval(site, wp, command, check_http)
     wp("post", "term", "remove", "4548", "category", "fortnite-c8s1")
     wp("post", "term", "add", "4553", "category", "fortnite-c8s1")
     wp("post", "term", "remove", "4197", TAX, term, "--by=id")
