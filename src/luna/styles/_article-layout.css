@@ -253,6 +253,16 @@ body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)) ~ .lf-comment
 }
 
 /* The native warning encloses the same body and reading aside as a single unit. */
+/* Keep the initial disclosure state when CSP blocks inline plugin styles. */
+.luminous-article-spoiler:not([open]) > summary .luminous-article-spoiler__close,
+.luminous-article-spoiler[open] > summary .luminous-article-spoiler__read,
+.luminous-article-age:not([open]) > summary .luminous-article-age__confirmed,
+.luminous-article-age[open] > summary .luminous-article-age__confirm,
+.luminous-article-spoiler:not([open]) + .luminous-article-spoiler__content,
+.luminous-article-age:not([open]) + .luminous-article-spoiler,
+.luminous-article-age:not([open]) + .luminous-article-spoiler + .luminous-article-spoiler__content,
+body:has(.luminous-article-spoiler:not([open]), .luminous-article-age:not([open])) :is(#m3-toc-trigger, #m3-sticky-toc) { display: none !important; }
+
 .luminous-article-spoiler__content {
 	display: flex;
 	flex-direction: column;
