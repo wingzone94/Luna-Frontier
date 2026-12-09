@@ -92,7 +92,7 @@ class Luna_Release_Package_Test extends WP_UnitTestCase {
 				continue;
 			}
 			$this->assertMatchesRegularExpression( '/^\s*\*?\s*Plugin Name:\s*Luna\b/m', substr( $header, 0, 1200 ), $name );
-			$expected_version = str_contains( $name, '/luna-interactive/' ) ? '1.5.0' : ( str_contains( $name, '/node-library/' ) ? $this->library_version() : ( str_contains( $name, '/node-ai-tools/' ) ? '1.6.0' : '1.4.0' ) );
+			$expected_version = str_contains( $name, '/luna-interactive/' ) ? '1.5.1' : ( str_contains( $name, '/node-library/' ) ? $this->library_version() : ( str_contains( $name, '/node-ai-tools/' ) ? '1.6.0' : '1.4.0' ) );
 			$this->assertMatchesRegularExpression( '/^\s*\*?\s*Version:\s*' . preg_quote( $expected_version, '/' ) . '\s*$/m', substr( $header, 0, 1200 ), $name );
 			$found++;
 		}
@@ -123,7 +123,7 @@ class Luna_Release_Package_Test extends WP_UnitTestCase {
 				? $this->library_version()
 				: ( 'node-ai-tools.zip' === basename( $archive )
 					? '1.6.0'
-					: ( 'luna-interactive.zip' === basename( $archive ) ? '1.5.0' : '1.4.0' ) );
+					: ( 'luna-interactive.zip' === basename( $archive ) ? '1.5.1' : '1.4.0' ) );
 			$this->assertMatchesRegularExpression( '/^\s*\*?\s*Version:\s*' . preg_quote( $expected_version, '/' ) . '\s*$/m', substr( (string) $main, 0, 1200 ), basename( $archive ) );
 		}
 	}
