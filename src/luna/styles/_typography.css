@@ -216,8 +216,8 @@ body.lf-theme :is(
 	text-wrap: pretty;
 }
 
-/* バッジはピルの中で折らない。長い名前はピルごと次の行へ送る。 */
-body.lf-theme :is(.m3-label--category, .lf-home-story__category, .lf-hero-slide__category) {
+/* 記事・一覧のカテゴリグループではピルごと次の行へ送る。 */
+body.lf-theme .m3-label--category {
 	white-space: nowrap;
 	overflow-wrap: normal;
 	line-break: strict;

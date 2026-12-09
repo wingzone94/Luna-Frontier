@@ -87,6 +87,15 @@
     border-radius: inherit !important;
 }
 
+/* External OGP artwork is usually wide and may contain a wordmark. */
+.m3-blogcard--external:not(.m3-blogcard--brand) .m3-blogcard__image:not(.m3-blogcard__image--placeholder) {
+    align-self: center;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1200 / 630;
+    background: var(--md-sys-color-surface-container-low);
+}
+
 /* Image plugins may wrap thumbnails in a link. Keep that wrapper inside the tile. */
 .m3-blogcard .m3-blogcard__image > a {
     display: block;
