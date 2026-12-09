@@ -28,10 +28,43 @@ OLD = "/category/spotlight/fortnite-c8s1/"
 NEW = "/spotlight/fortnite-c8s1/"
 
 
-def rehearse_approval(site, wp, command, check_http):
+def install_pinned_mu_engine(site, wp):
+    mu = (site / "wp-content/mu-plugins").resolve()
+    revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+    engine = mu / ("luna-engine-" + revision)
+    shutil.copytree(ROOT / "plugins-embedded/luminous-core-engine", engine)
+    loader = mu / "luminous-core-engine.php"
+    shutil.copyfile(ROOT / "scripts/luna-engine-mu-loader.php", loader)
+    assert wp("eval", "echo LUMINOUS_CORE_ENGINE_DIR;") != str(engine)
+
+    release = {"sha": revision, "files": {
+        item.name: hashlib.sha256(item.read_bytes()).hexdigest()
+        for item in engine.iterdir() if item.is_file()
+    }}
+    config = "json_decode(base64_decode('" + base64.b64encode(
+        json.dumps(release).encode()).decode() + "'),true)"
+    wp("config", "set", "LUNA_ENGINE_MU_RELEASE", config, "--raw")
+    assert wp("eval", "echo LUMINOUS_CORE_ENGINE_DIR;") == str(engine)
+
+    rest = engine / "spotlight-rest.php"
+    original = rest.read_bytes()
+    rest.write_bytes(original + b"// changed in fixture")
+    wp("eval", "echo 1;", error="pinned release file missing or changed")
+    rest.write_bytes(original)
+    old = mu / "00-legacy-engine.php"
+    old.write_text("<?php function luminous_core_engine_init() {}")
+    wp("eval", "echo 1;", error="another Engine loaded")
+    old.unlink()
+    wp("plugin", "activate", "luminous-core-engine")
+    assert wp("eval", "echo LUMINOUS_CORE_ENGINE_DIR;") == str(engine)
+    wp("plugin", "deactivate", "luminous-core-engine")
+    print("Pinned MU loaded; missing configuration, changed REST file and duplicate Engine checked")
+    return engine
+
+
+def rehearse_approval(site, wp, command, check_http, engine):
     """Use ephemeral signing keys on a disposable DB, with the protected gate on."""
     files = site.parent.resolve()
-    engine = ROOT / "plugins-embedded/luminous-core-engine"
     keys = json.loads(subprocess.check_output(
         ["php", "-r", """
         for ($i = 0; $i < 3; ++$i) {
@@ -89,9 +122,9 @@ def rehearse_approval(site, wp, command, check_http):
     policy = {
         "forward_key": keys[0][0], "rollback_key": keys[1][0], "restore_key": keys[2][0],
         "release_sha": release_sha, "backup": str(backup), "receipt": str(receipt), "ledger": str(ledger),
-        "target": target,
+        "target": target, "engine_dir": str(engine),
         "engine_files": {name: hashlib.sha256((engine / name).read_bytes()).hexdigest()
-                         for name in ("luminous-core-engine.php", "spotlight.php", "spotlight-migration.php",
+                         for name in ("luminous-core-engine.php", "spotlight.php", "spotlight-rest.php", "spotlight-migration.php",
                                       "spotlight-approval.php")},
     }
     policy_literal = "json_decode(base64_decode('" + base64.b64encode(
@@ -301,6 +334,8 @@ def rehearse(site, base):
     assert wp("eval", "echo (int)taxonomy_exists('luna_spotlight');") == "0"
     loader.unlink()
     engine_ready()
+    pinned_engine = install_pinned_mu_engine(site, wp)
+    engine_ready()
     wp("rewrite", "structure", "/%year%/%monthnum%/%postname%/")
     wp(
         "--user=review",
@@ -481,7 +516,7 @@ def rehearse(site, base):
         ),
     )
     command("rollback")
-    rehearse_approval(site, wp, command, check_http)
+    rehearse_approval(site, wp, command, check_http, pinned_engine)
     wp("post", "term", "remove", "4548", "category", "fortnite-c8s1")
     wp("post", "term", "add", "4553", "category", "fortnite-c8s1")
     wp("post", "term", "remove", "4197", TAX, term, "--by=id")

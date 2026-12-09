@@ -99,11 +99,12 @@ final class SpotlightApproval {
 	public static function claim( string $operation, string $approval_path, array $before ): self {
 		$policy = defined( 'LUNA_SPOTLIGHT_APPROVAL_POLICY' ) ? LUNA_SPOTLIGHT_APPROVAL_POLICY : array();
 		self::require( is_array( $policy ) && function_exists( 'sodium_crypto_sign_verify_detached' ), 'trusted policy or Sodium unavailable.' );
-		foreach ( array( 'forward_key', 'rollback_key', 'restore_key', 'release_sha', 'backup', 'receipt', 'ledger' ) as $field ) {
+		foreach ( array( 'forward_key', 'rollback_key', 'restore_key', 'release_sha', 'engine_dir', 'backup', 'receipt', 'ledger' ) as $field ) {
 			self::require( is_string( $policy[ $field ] ?? null ) && '' !== $policy[ $field ], 'incomplete trusted policy.' );
 		}
+		self::require( __DIR__ === $policy['engine_dir'], 'running Engine directory differs from the deployed release.' );
 		$engine_files = array();
-		foreach ( array( 'luminous-core-engine.php', 'spotlight.php', 'spotlight-migration.php', 'spotlight-approval.php' ) as $file ) {
+		foreach ( array( 'luminous-core-engine.php', 'spotlight.php', 'spotlight-rest.php', 'spotlight-migration.php', 'spotlight-approval.php' ) as $file ) {
 			$engine_files[ $file ] = hash_file( 'sha256', self::file( __DIR__ . '/' . $file ) );
 		}
 		self::require( $engine_files === ( $policy['engine_files'] ?? null ), 'running Engine files differ from the deployed release.' );

@@ -6,9 +6,16 @@
 
 - 候補のコミットSHA、Engineの実ロード元・ハッシュ、テーマとプラグインのZIP・SHA-256、2.0.9の既存セットを記録する。旧キャッシュ、CDN、外部スケジューラー、配信先の停止・再開権限を確認する。
 - 現行同梱のEngineは1.4.0。通常プラグインまたはMUプラグインとしてEngineが先に起動すると、初期化関数とロード済み定数により後続の同梱版を抑止する。旧0.1.0単一ファイルMUが先にロードされた場合はSPOTLIGHT移行機能がない。ヘッダーの版番号のみで判断せず、ファイルパス、ハッシュ、SPOTLIGHT機能識別を照合する。
-- **推奨案は、独立したバージョン固定ディレクトリと薄いMUローダー。** テーマを戻しても同じEngineが残る。ローダーが完全な4ファイルとSHAを照合し、旧MUの退避を確認してから1組をロードする。代替は通常プラグイン化（更新操作は容易、誤停止とテーマ側フォールバックを別途検証）。同梱のみの場合はテーマ復旧でEngineも同時に戻る。正式版番号、配置、ローダー、12番目の単体ZIP追加は承認待ち。現在の11単体ZIP契約を維持する。
+- **採用方針は、独立したバージョン固定ディレクトリと薄いMUローダー。** テーマを戻しても同じEngineが残る。ローダーは5ファイルのSHAを照合してから1組をロードする。作業時は追加の旧MUローダーが無いことを確認する。代替は通常プラグイン化（更新操作は容易、誤停止とテーマ側フォールバックを別途検証）。同梱のみの場合はテーマ復旧でEngineも同時に戻る。正式版番号、実環境への適用、12番目の単体ZIP追加は別途判定する。現在の11単体ZIP契約を維持する。
 - 旧特集の保持期間、新側編集の開始時刻、本番DB復元責任者を決定する。切替から公開判定までは、旧・新特集ともに編集を停止する。新側で既に出所不明の関係がある場合は、隔離コピーで運営者と編集意図を確認する。
 - **SPOTLIGHT NO-GO**。最新本番の取得物・別DB復元結果、同一SHAの本番構成リハーサル、改変防止台帳の配置、復旧時間の計測、署名鍵の承認のいずれかが欠ける場合。既存カテゴリ経路が検証済みなら、テーマ単独配布の判定は独立して行う。
+
+### MUローダーの隔離設置
+
+- `plugins-embedded/luminous-core-engine/` の5ファイルを候補コミットから展開し、`mu-plugins/luna-engine-<40桁SHA>/` に置く。ローダーと対象ファイルをWeb実行アカウントから書き換えられないようにする。Engineの正式ZIPは既存の配布契約に含めない。
+- WordPressの設定に `LUNA_ENGINE_MU_RELEASE` を置く。`sha` は候補コミットの40桁SHA、`files` は5ファイル名をキーとするSHA-256の対応表。ローダーのコードは [scripts/luna-engine-mu-loader.php](../scripts/luna-engine-mu-loader.php)。
+- 既存のMUローダーを保全する。メンテナンス中に旧単一ファイルMUと置き換え、他の名前の旧ローダーを退避する。設定が未定義の初期配置時には新ローダーは何も読み込まない。有効化した設定に不一致があると起動を停止するため、事前に隔離WordPressのCLIとHTTPを通して検証し、旧設定とローダーへ戻せるようにする。
+- 運用開始時は `wp eval 'echo LUMINOUS_CORE_ENGINE_FILE, PHP_EOL;'`、`wp luna spotlight audit` と匿名HTTPにより読み込み元と既存経路を確認する。旧テーマへの切り戻しはSPOTLIGHTの公開フラグを戻してから行い、コードと設定を一組として復旧する。
 
 ## バックアップと別DB復元
 
@@ -22,7 +29,7 @@
 
 WordPressの信頼済み設定に `LUNA_SPOTLIGHT_APPROVAL_POLICY` を置く。設定がない、または署名済みファイルを提示していない保護環境は書き込みを拒否する。旧4引数に権限はない。CLIに渡すのは公開鍵・署名・許可証のファイルパスだけ。以下の仕様案は運営者承認待ち。
 
-- ポリシーには `target`（`audit --approval-state` の `target`）、`release_sha`（マージ後の候補40桁）、`engine_files`（`luminous-core-engine.php`、`spotlight.php`、`spotlight-migration.php`、`spotlight-approval.php` の順のSHA-256）、`forward_key`、`rollback_key`、`restore_key`（別々のEd25519公開鍵をBase64化）、`backup`、`receipt`、`ledger`（正規化済み絶対パス）を置く。候補SHAとファイルハッシュはCI検証済みリリースから採取する。設定、Engine、取得物、復元証跡の配置は実行アカウントから書き換えられないようにする。
+- ポリシーには `target`（`audit --approval-state` の `target`）、`release_sha`（マージ後の候補40桁）、`engine_dir`（実ロード元の正規化済み絶対パス）、`engine_files`（`luminous-core-engine.php`、`spotlight.php`、`spotlight-rest.php`、`spotlight-migration.php`、`spotlight-approval.php` の順のSHA-256）、`forward_key`、`rollback_key`、`restore_key`（別々のEd25519公開鍵をBase64化）、`backup`、`receipt`、`ledger`（正規化済み絶対パス）を置く。候補SHAとファイルハッシュはCI検証済みリリースから採取する。設定、Engine、取得物、復元証跡の配置は実行アカウントから書き換えられないようにする。
 - 復元証跡のペイロードは `format: luna-spotlight-restore-v1`、`result: passed`、`backup_sha256`、`source_target`、`restored_target`、`release_sha` と、`rehearsal.stage`、`rehearsal.activate`、`rehearsal.rollback` の `before_sha256`、`after_sha256`。対象情報のキー順も `audit --approval-state` の出力を保持する。復元鍵で署名する。
 - 操作承認のペイロードは `format: luna-spotlight-approval-v1`、`id`（128ビット乱数、32桁小文字hex）、`operation`、`target`、`release_sha`、`features`（昇順の旧特集ID一覧）、`before_sha256`、`after_sha256`、`backup_sha256`、`receipt_sha256`（署名済み復元証跡ファイルのSHA-256）、`issued_at` と `expires_at`（UNIX秒）。全旧特集の一括移行に限定し、署名で特集集合と正確な状態差分を固定する。通常操作の期限は発行から最大1時間。切り戻しは別鍵、別ID、最大7日、当該切替の `activation_id` を追加する。緊急権限を通常操作の失効と切り離す。
 - オフラインの署名側で、ペイロードJSONのバイト列を `sodium_crypto_sign_detached` で署名する。実行側に渡すJSONは `payload` と `signature` の2項目で、両方をBase64化する。鍵は取得／復元担当とCLI実行側から分離し、秘密鍵の標準出力、シェル履歴、DB、Git、監査ログへの出力を避ける。個人運営では複数の役割を兼務し、署名はオフライン端末、実行はサイト専用アカウントで行える。
