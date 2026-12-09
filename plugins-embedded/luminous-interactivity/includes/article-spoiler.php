@@ -106,7 +106,7 @@ function luminous_article_spoiler_start( int $post_id, bool $age_gate ): void {
 	?>
 	<details class="luminous-article-spoiler" id="<?php echo esc_attr( $warning_id ); ?>" data-post-id="<?php echo esc_attr( (string) $post_id ); ?>">
 		<summary aria-controls="<?php echo esc_attr( $content_id ); ?>">
-			<strong><?php esc_html_e( 'ネタバレ注意', 'luminous-interactivity' ); ?></strong>
+			<strong><span aria-hidden="true">⚠️</span> <?php esc_html_e( 'ネタバレ注意', 'luminous-interactivity' ); ?></strong>
 			<span class="luminous-article-spoiler__note"><?php echo esc_html( is_string( $note ) && '' !== trim( $note ) ? $note : luminous_article_spoiler_default_note() ); ?></span>
 			<span class="luminous-article-spoiler__read"><?php esc_html_e( '本文を読む', 'luminous-interactivity' ); ?></span>
 			<span class="luminous-article-spoiler__close"><?php esc_html_e( '本文を閉じる', 'luminous-interactivity' ); ?></span>

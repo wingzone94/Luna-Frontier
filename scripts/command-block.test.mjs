@@ -85,7 +85,19 @@ for (const engine of [chromium, webkit]) {
 
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        document.execCommand = commandName => {
+          const field = document.activeElement;
+          window.testClipboard = field.value.slice(field.selectionStart, field.selectionEnd);
+          return commandName === 'copy';
+        };
       });
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await status.getByText('Copied', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.testClipboard), command);
+      assert(await button.evaluate(el => el === document.activeElement));
+      assert.equal(await page.locator('.lf-command__clipboard').count(), 0);
+      await page.evaluate(() => { document.execCommand = () => false; });
       await button.focus();
       await page.keyboard.press('Enter');
       await status.getByText('Copy failed. Copy the selected text manually.').waitFor();

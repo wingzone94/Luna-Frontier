@@ -28,6 +28,38 @@ function node_get_spotlight_categories(): array {
 
 
 /**
+ * Show recent activity from published, publicly readable member posts.
+ */
+function luna_frontier_spotlight_is_recent( array $feature ): bool {
+	$taxonomy = isset( $feature['state'] ) ? 'luna_spotlight' : 'category';
+	$slug     = (string) ( $feature['slug'] ?? '' );
+	if ( '' === $slug || ! taxonomy_exists( $taxonomy ) ) {
+		return false;
+	}
+
+	$posts = get_posts( array(
+		'post_type'      => 'post',
+		'post_status'    => 'publish',
+		'has_password'  => false,
+		'posts_per_page' => 1,
+		'orderby'       => 'modified',
+		'order'         => 'DESC',
+		'tax_query'     => array( array(
+			'taxonomy'         => $taxonomy,
+			'field'            => 'slug',
+			'terms'            => $slug,
+			'include_children' => false,
+		) ),
+	) );
+
+	if ( ! $posts ) {
+		return false;
+	}
+	$age = time() - (int) get_post_modified_time( 'U', true, $posts[0] );
+	return $age >= 0 && $age < WEEK_IN_SECONDS;
+}
+
+/**
  * Map a sanitized SPOTLIGHT hex accent color to a cross-browser, strict-CSP-safe Material 3 tonal bucket.
  */
 function luna_frontier_spotlight_tone( string $color ): string {

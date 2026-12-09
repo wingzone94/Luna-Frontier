@@ -1,6 +1,29 @@
 (() => {
 	'use strict';
 
+	// Older browsers and HTTP sites need a synchronous copy during the tap.
+	function copyWithSelection(value) {
+		const previousFocus = document.activeElement;
+		const field = document.createElement('textarea');
+		field.className = 'lf-command__clipboard';
+		field.readOnly = true;
+		field.tabIndex = -1;
+		field.value = value;
+		document.body.appendChild(field);
+
+		try {
+			field.focus({ preventScroll: true });
+			field.select();
+			field.setSelectionRange(0, field.value.length);
+			return document.execCommand('copy');
+		} finally {
+			field.remove();
+			if (previousFocus && previousFocus !== document.body) {
+				previousFocus.focus({ preventScroll: true });
+			}
+		}
+	}
+
 	for (const block of document.querySelectorAll('.wp-block-luna-frontier-command')) {
 		const body = block.querySelector('.lf-command__body');
 		const text = body?.querySelector('.lf-command__text');
@@ -32,7 +55,11 @@
 			status.textContent = '';
 
 			try {
-				await navigator.clipboard.writeText(text.textContent);
+				if (typeof navigator.clipboard?.writeText === 'function') {
+					await navigator.clipboard.writeText(text.textContent);
+				} else if (!copyWithSelection(text.textContent)) {
+					throw new Error('Clipboard write unavailable');
+				}
 				status.textContent = button.dataset.copied;
 				if (manual) {
 					body.hidden = false;

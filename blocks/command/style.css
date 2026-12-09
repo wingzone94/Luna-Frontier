@@ -26,22 +26,66 @@
 }
 
 .lf-command .lf-command__copy {
+	--lf-command-copy-surface: var(--md-sys-color-surface-container, Canvas);
+	display: grid;
+	place-items: center;
+	min-inline-size: 3rem;
 	min-block-size: 3rem;
-	max-inline-size: 100%;
-	padding: .4em .75em;
+	margin-inline-start: auto;
+	padding: 0;
 	border: 1px solid var(--md-sys-color-outline, currentColor);
 	border-radius: var(--lf-shape-action, .5rem);
-	background: transparent;
+	background: var(--lf-command-copy-surface);
 	color: inherit;
-	font: inherit;
-	font-size: .875rem;
-	line-height: 1.4;
-	overflow-wrap: anywhere;
 	cursor: pointer;
 }
 
+.lf-command .lf-command__copy[hidden] {
+	display: none;
+}
+
 .lf-command .lf-command__copy:hover {
-	background: var(--md-sys-color-surface-container-highest, ButtonFace);
+	--lf-command-copy-surface: var(--md-sys-color-surface-container-highest, ButtonFace);
+}
+
+.lf-command__copy-icon {
+	position: relative;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+.lf-command__copy-icon::before,
+.lf-command__copy-icon::after {
+	content: "";
+	position: absolute;
+	inline-size: .8rem;
+	block-size: .85rem;
+	border: 2px solid currentColor;
+	border-radius: .125rem;
+}
+
+.lf-command__copy-icon::before {
+	inset-block-start: 0;
+	inset-inline-start: 0;
+}
+
+.lf-command__copy-icon::after {
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	background: var(--lf-command-copy-surface);
+}
+
+.lf-command__clipboard {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	pointer-events: none;
+	font-size: 1rem;
 }
 
 .lf-command :is(.lf-command__body, .lf-command__manual) {

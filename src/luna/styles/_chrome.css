@@ -540,33 +540,34 @@ body.lf-theme .lf-footer__version {
 /* ---------------------------------------------------------------------
  * Front-page SPOTLIGHT 2.0 unified tonal cards inside Topic Nav
  * --------------------------------------------------------------------- */
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__inner {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__inner {
 	flex-direction: column;
 	align-items: stretch;
-	gap: var(--lf-space-2xs, 8px);
-	padding-block: var(--lf-space-xs, 12px);
+	gap: .875rem;
+	padding-block: .75rem 1rem;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__group {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group {
 	flex: 1 1 auto;
 	max-inline-size: 100%;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__group--spotlight {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group--spotlight {
 	flex-wrap: wrap;
 	align-items: center;
 	row-gap: 8px;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__group + .lf-topic-nav__group {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group + .lf-topic-nav__group {
 	border-inline-start: 0;
 	padding-inline-start: 0;
 	border-block-start: 1px solid var(--lf-rule);
-	padding-block-start: 6px;
+	padding-block-start: .875rem;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__features {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features {
 	display: grid;
+	align-items: stretch;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
 	flex: 1 1 100%;
 	order: 3;
@@ -578,31 +579,31 @@ body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav_
 	mask-image: none;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__features > li {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features > li {
 	flex: initial;
 	min-inline-size: 0;
 	scroll-snap-align: none;
 }
 
-body.home.lf-theme .lf-topic-nav:has(.lf-topic-nav__feature-meta) .lf-topic-nav__past {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__past {
 	margin-inline-start: auto;
 }
 
-body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta) {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-rows: auto auto;
 	align-items: center;
 	justify-items: start;
-	column-gap: 10px;
-	row-gap: 2px;
+	column-gap: .75rem;
+	row-gap: .375rem;
 	inline-size: 100%;
 	block-size: 100%;
-	min-block-size: 56px;
-	padding: 10px 14px;
-	border: 1px solid var(--md-sys-color-outline-variant);
+	min-block-size: 80px;
+	padding: .875rem 1rem;
+	border: 1px solid var(--lf-spot-outline);
 	border-radius: var(--md-sys-shape-corner-medium, 12px);
-	background: var(--md-sys-color-surface-container);
+	background: var(--lf-spot-surface);
 	color: var(--md-sys-color-on-surface);
 	white-space: normal;
 	overflow-wrap: anywhere;
@@ -610,32 +611,128 @@ body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta) {
 		border-color var(--lf-motion-fast) var(--lf-easing-standard);
 }
 
-body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta):hover {
-	background: color-mix(in srgb, var(--lf-brand) 10%, var(--md-sys-color-surface-container));
-	border-color: var(--lc-accent);
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a:hover {
+	background: var(--lf-spot-surface-hover);
+	border-color: var(--lf-spot-accent);
 }
 
-body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta) .lf-topic-nav__icon {
-	grid-row: 1 / span 2;
-	color: var(--lc-accent);
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__pick {
+	border-inline-start: 3px solid var(--lf-brand);
+	padding-inline-start: .625rem;
+	font-size: .875rem;
+	letter-spacing: .035em;
 }
 
-body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta) .lf-topic-nav__label,
-body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta) .lf-topic-nav__label:lang(ja) {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group > .lf-topic-nav__pick {
+	border-inline-start: 0;
+	padding-inline-start: 0;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group--topics > .lf-topic-nav__pick::before {
+	content: "";
+	flex: 0 0 auto;
+	inline-size: 1rem;
+	block-size: 1rem;
+	background: var(--lf-brand);
+	clip-path: polygon(20% 6%, 80% 6%, 80% 95%, 50% 73%, 20% 95%);
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__past {
+	color: var(--md-sys-color-accent-text, var(--lc-accent));
+	font-size: .8125rem;
+}
+
+body.lf-theme .lf-topic-nav--home :is(.lf-topic-nav__features, .lf-topic-nav__list) a::after {
+	content: "";
+	inline-size: .45rem;
+	block-size: .45rem;
+	border-block-start: 2px solid currentColor;
+	border-inline-end: 2px solid currentColor;
+	transform: rotate(45deg);
+	margin-inline-end: 2px;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a::after {
+	grid-area: 1 / 2 / span 2;
+	color: var(--lf-spot-accent);
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a .lf-topic-nav__label,
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a .lf-topic-nav__label:lang(ja) {
 	white-space: normal;
 	text-wrap: wrap;
 	overflow: visible;
 	text-overflow: clip;
 	overflow-wrap: anywhere;
-	line-height: 1.4;
+	line-height: 1.35;
+	font-size: .9375rem;
 	font-weight: 700;
 }
 
-body.home.lf-theme .lf-topic-nav__feature-meta {
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__feature-meta {
 	font-size: 12px;
 	font-weight: 500;
 	line-height: 1.3;
 	color: var(--md-sys-color-on-surface-variant);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .25rem .5rem;
+}
+
+body.lf-theme .lf-topic-nav__fresh {
+	padding: .125rem .5rem;
+	border-radius: var(--lf-shape-full);
+	background: var(--lf-spot-status-bg);
+	color: var(--lf-spot-accent);
+	font-weight: 700;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__group--topics {
+	flex-wrap: wrap;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__list {
+	display: grid;
+	align-items: stretch;
+	grid-template-columns: repeat(2, minmax(0, 16rem));
+	flex: 1 1 100%;
+	gap: .5rem;
+	overflow: visible;
+	mask-image: none;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__list a {
+	justify-content: space-between;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 52px;
+	font-size: .875rem;
+	padding: .5rem .75rem;
+	border: 1px solid var(--md-sys-color-outline-variant);
+	border-radius: var(--md-sys-shape-corner-medium, 12px);
+	background: var(--md-sys-color-surface-container-low);
+	white-space: normal;
+}
+
+body.lf-theme .lf-topic-nav--home .lf-topic-nav__list a:hover {
+	background: var(--md-sys-color-surface-container-high);
+}
+
+@media (min-width: 841px) {
+	body.lf-theme .lf-topic-nav--home .lf-topic-nav__list {
+		grid-template-columns: repeat(4, minmax(0, 16rem));
+	}
+}
+
+@media (max-width: 640px) {
+	body.lf-theme .lf-topic-nav--home :is(.lf-topic-nav__features, .lf-topic-nav__list) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a {
+		padding: .625rem .75rem;
+	}
 }
 
 /* ---------------------------------------------------------------------
@@ -732,7 +829,7 @@ body.lf-theme .lf-related-spotlights__meta {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	body.home.lf-theme .lf-topic-nav__features a:has(.lf-topic-nav__feature-meta),
+	body.lf-theme .lf-topic-nav--home .lf-topic-nav__features a,
 	body.lf-theme .lf-related-spotlights__link {
 		transition: none;
 	}

@@ -43,23 +43,21 @@ function buildHtml(theme = 'light') {
   <link rel="stylesheet" href="/spotlight.css">
 </head>
 <body class="home lf-theme"${dataTheme}>
-  <nav class="lf-topic-nav" aria-label="主要トピックと特集">
+  <nav class="lf-topic-nav lf-topic-nav--home" aria-label="主要トピックと特集">
     <div class="lf-topic-nav__inner">
       <div class="lf-topic-nav__group lf-topic-nav__group--spotlight">
         <span class="lf-topic-nav__pick">SPOTLIGHT</span>
         <ul class="lf-topic-nav__features" aria-label="特集">
           <li class="lf-topic-nav__item" data-tone="brand">
             <a href="/spotlight/wwdc26/">
-              <span class="material-symbols-outlined lf-topic-nav__icon" data-icon="local_fire_department" aria-hidden="true"></span>
               <span class="lf-topic-nav__label">WWDC26</span>
-              <small class="lf-topic-nav__feature-meta">掲載中 · 3件</small>
+              <small class="lf-topic-nav__feature-meta"><span class="lf-topic-nav__fresh">更新中</span> 3件</small>
             </a>
           </li>
           <li class="lf-topic-nav__item" data-tone="magenta">
             <a href="/spotlight/long-title/">
-              <span class="material-symbols-outlined lf-topic-nav__icon" data-icon="sports_esports" aria-hidden="true"></span>
               <span class="lf-topic-nav__label">検証用08：長いタイトルの折り返しと横スクロール確認のための非常に長い日本語特集タイトル</span>
-              <small class="lf-topic-nav__feature-meta">掲載中 · 0件</small>
+              <small class="lf-topic-nav__feature-meta">0件</small>
             </a>
           </li>
         </ul>
@@ -256,6 +254,9 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
             const magentaTitleColor = getComputedStyle(magentaCard.querySelector('h3')).color;
             const magentaActionColor = getComputedStyle(magentaCard.querySelector('.lf-spotlight-archive__action')).color;
 
+            const homeCards = Array.from(document.querySelectorAll('.lf-topic-nav--home .lf-topic-nav__features a'));
+            const homeTones = homeCards.map(el => getComputedStyle(el).backgroundColor);
+            const homeOverflow = homeCards.some(el => el.scrollWidth > el.clientWidth + 1);
             const targets = Array.from(
               document.querySelectorAll(
                 '.lf-spotlight-archive__breadcrumbs a, .lf-spotlight-archive__link, .lf-spotlight-library__link, .lf-spotlight-back__link, .lf-related-spotlights__link, .lf-topic-nav__features a, .lf-topic-nav__past'
@@ -267,6 +268,8 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
 
             return {
               overflow,
+              homeTones,
+              homeOverflow,
               nestedInteractive,
               brandBg,
               magentaBg,
@@ -284,6 +287,9 @@ for (const [engineName, browserType] of Object.entries({ chromium, webkit, firef
           assert.ok(metrics.overflow <= 1, `${engineName} ${theme} ${viewport.name}: horizontal overflow ${metrics.overflow}px`);
           assert.equal(metrics.nestedInteractive, 0, `${engineName}: nested interactive elements found`);
           assert.notEqual(metrics.brandBg, metrics.magentaBg, `${engineName} ${theme}: tonal card surface must differ between brand and magenta`);
+
+          assert.equal(new Set(metrics.homeTones).size, 2, `${engineName} ${theme} ${viewport.name}: home card tones must differ`);
+          assert.equal(metrics.homeOverflow, false, `${engineName} ${viewport.name}: a home card overflows`);
 
           // WCAG 2.2 AA contrast checks (>= 4.5:1)
           const brandBgRgb = parseRgb(metrics.brandBg);

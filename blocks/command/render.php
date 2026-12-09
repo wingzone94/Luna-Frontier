@@ -23,10 +23,12 @@ if ( $markup->next_tag( array( 'tag_name' => 'pre', 'class_name' => 'lf-command_
 		<button
 			type="button"
 			class="lf-command__copy"
+			aria-label="<?php esc_attr_e( 'コマンドをコピー', 'node' ); ?>"
+			title="<?php esc_attr_e( 'コマンドをコピー', 'node' ); ?>"
 			data-copied="<?php esc_attr_e( 'コマンドをコピーしました。', 'node' ); ?>"
 			data-copy-failed="<?php esc_attr_e( 'コピーできませんでした。コマンド本文を手動でコピーしてください。', 'node' ); ?>"
 			hidden
-		><?php esc_html_e( 'コマンドをコピー', 'node' ); ?></button>
+		><span class="lf-command__copy-icon" aria-hidden="true"></span></button>
 	</div>
 	<div class="lf-command__status" role="status" aria-atomic="true"></div>
 	<?php echo $markup->get_updated_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Saved block HTML is filtered when WordPress saves the post. ?>

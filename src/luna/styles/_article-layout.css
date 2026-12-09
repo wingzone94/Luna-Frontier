@@ -252,6 +252,11 @@ body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)) ~ .lf-comment
 	--lf-reading-columns: minmax(0, calc(100% - var(--lf-reading-aside-width) - var(--lf-column-gap)));
 }
 
+/* Keep the spoiler warning within the article's reading width. */
+.luminous-article-spoiler > summary {
+	max-inline-size: var(--lf-measure, 40rem);
+}
+
 /* The native warning encloses the same body and reading aside as a single unit. */
 /* Keep the initial disclosure state when CSP blocks inline plugin styles. */
 .luminous-article-spoiler:not([open]) > summary .luminous-article-spoiler__close,
