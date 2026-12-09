@@ -46,10 +46,11 @@ class Node_Print_Test extends WP_UnitTestCase {
 
 	// --- 印刷ボタン -----------------------------------------------------------
 
-	public function test_button_html_calls_window_print(): void {
+	public function test_button_html_uses_external_print_handler(): void {
 		$html = node_print_get_button_html();
 
-		$this->assertStringContainsString( 'window.print()', $html );
+		$this->assertStringContainsString( 'data-node-print', $html );
+		$this->assertStringNotContainsString( 'onclick=', $html );
 		$this->assertStringContainsString( 'm3-share-btn--print', $html );
 		$this->assertStringContainsString( 'type="button"', $html );
 	}

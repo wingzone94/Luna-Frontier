@@ -50,7 +50,7 @@ function node_print_get_button_html(): string {
 	?>
 		<button class="m3-share-btn m3-share-btn--print"
 		        type="button"
-		        onclick="window.print()"
+		        data-node-print
 		        title="この記事を印刷"
 		        aria-label="この記事を印刷する">
 			<span class="material-symbols-outlined" data-icon="print" aria-hidden="true"></span>
