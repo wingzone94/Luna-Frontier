@@ -45,6 +45,7 @@ class Luna_Release_Package_Test extends WP_UnitTestCase {
 		$zip->close();
 		foreach ( $entries as $entry ) {
 			$this->assertStringStartsWith( self::THEME_ROOT, $entry, 'テーマZIPのルートが不正: ' . $entry );
+			$this->assertDoesNotMatchRegularExpression( '#/luna-editor(?:/|\.(?:php|zip)$)#i', $entry, 'Luna EditorはテーマZIPに収録しません' );
 			$this->assertDoesNotMatchRegularExpression( '#^luna-frontier/(vendor|tests|node_modules|\.git)/#', $entry );
 		}
 		foreach ( $entries as $entry ) {

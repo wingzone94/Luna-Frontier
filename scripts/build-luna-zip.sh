@@ -42,6 +42,7 @@ rsync -a \
   --exclude='*.zip' \
   --exclude='production_plugins/' \
   --exclude='/luna-interactive/' \
+  --exclude='luna-editor/' \
   --exclude='luna-frontier/' \
   --exclude='src/styles/' \
   --exclude='src/scripts/' \
