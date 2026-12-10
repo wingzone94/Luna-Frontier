@@ -53,6 +53,7 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 
 /* Keep the count visible and shrink only category names within their own boxes. */
 body.lf-theme .m3-card .m3-card__category-container {
+	inline-size: 100%;
 	min-inline-size: 0;
 	max-inline-size: 100%;
 }
@@ -91,7 +92,8 @@ body.lf-theme .m3-card .is-card .m3-label--category-more {
 
 	body.lf-theme .m3-card .m3-article__category-group.is-card {
 		display: grid;
-		grid-template-columns: minmax(0, auto) minmax(0, auto) max-content;
+		inline-size: 100%;
+		grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
 		justify-content: start;
 		justify-items: start;
 		max-block-size: none;
