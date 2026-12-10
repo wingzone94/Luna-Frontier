@@ -77,6 +77,25 @@ body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category {
 	text-overflow: ellipsis;
 }
 
+/* Long bilingual names can use a second line without pushing neighbouring pills. */
+body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category[data-lf-long-label],
+body.lf-theme .lf-home-story .lf-home-story__category[data-lf-long-label] {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-kerning: normal;
+	letter-spacing: -.02em;
+	white-space: normal;
+	text-wrap: balance;
+	text-align: center;
+	word-break: keep-all;
+	line-break: strict;
+	overflow-wrap: break-word;
+	line-height: 1.25;
+	padding-block: 4px;
+	border-radius: 12px;
+}
+
 body.lf-theme .m3-card .is-card .m3-label--category-more {
 	flex: none;
 }
@@ -97,6 +116,12 @@ body.lf-theme .m3-card .is-card .m3-label--category-more {
 		justify-content: start;
 		justify-items: start;
 		max-block-size: none;
+	}
+
+	/* Reserve the same first row in grids that contain a long primary name. */
+	body.lf-theme :is(.m3-post-grid__container, .lf-topic-archive__grid, .l-card-grid__items):has([data-lf-long-label]) .m3-card .m3-article__category-group.is-card {
+		grid-template-rows: minmax(calc(2 * 1.25 * .75rem + 8px), auto) auto;
+		align-items: start;
 	}
 
 	body.lf-theme .m3-card .is-card .m3-label--category:first-child {
