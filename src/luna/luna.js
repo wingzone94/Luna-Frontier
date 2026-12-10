@@ -238,9 +238,9 @@ function markJapanesePhrases(root) {
 }
 
 function fitTitle(el) {
-  if (getComputedStyle(el).overflow === 'visible' && !el.dataset.lfTitle) return;
   const host = textHostOf(el);
   if (!el.dataset.lfTitle) el.dataset.lfTitle = host.textContent.trim();
+  if (host.classList.contains('lf-phrase-text') && getComputedStyle(el).overflow === 'visible') return;
 
   // 毎回まっさらな状態から測り直す（リサイズで枠が広がった場合に戻せるように）
   host.textContent = el.dataset.lfTitle;
