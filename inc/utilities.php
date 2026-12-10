@@ -1116,7 +1116,18 @@ function node_trim_card_excerpt( string $text, int $max_chars = 160 ): string {
         return rtrim( $clause[1] ) . '…';
     }
 
-    // Look ahead by one line at most. Omit an unbreakable excerpt instead of printing the article.
+    // ICU offsets refer to UTF-8 bytes. Keep an uninterrupted loanword with its neighbours.
+    if ( class_exists( 'IntlBreakIterator' ) ) {
+        $words = IntlBreakIterator::createWordInstance( 'ja' );
+        if ( $words && $words->setText( $text ) ) {
+            $end = $words->preceding( strlen( $slice ) + 1 );
+            if ( $end > 0 && ! preg_match( '/[ァ-ヺー]$/u', substr( $text, 0, $end ) ) ) {
+                return rtrim( substr( $text, 0, $end ) ) . '…';
+            }
+        }
+    }
+
+    // Bound the preview even for feeds containing a single enormous token.
     $preview = mb_substr( $text, 0, $max_chars + 32, 'UTF-8' );
     if ( preg_match( '/^(.{2,}?)([。！？!?][」』）)]*|[、，,；;\s])/us', $preview, $phrase ) ) {
         return $phrase[1] . ( preg_match( '/^[。！？!?]/u', $phrase[2] ) ? $phrase[2] : '…' );
