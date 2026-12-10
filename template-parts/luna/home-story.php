@@ -66,7 +66,7 @@ $lf_category = $lf_terms ? node_render_category_label(
 				<?php if ( 'latest' === $lf_variant && '' !== $lf_category ) : ?>
 					<?php echo $lf_category; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by node_render_category_label(). ?>
 				<?php endif; ?>
-				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C, $lf_story ) ); ?>"><?php echo esc_html( get_the_date( 'Y.m.d', $lf_story ) ); ?></time>
+				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C, $lf_story ) ); ?>"><?php echo esc_html( get_the_date( '', $lf_story ) ); ?></time>
 			</div>
 			<?php endif; ?>
 			<?php do_action( 'luminous_article_card_notice', $lf_story->ID ); ?>

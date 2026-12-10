@@ -132,22 +132,6 @@ body.lf-theme .lf-home #latest { scroll-margin-top: 88px; }
 @media (max-width: 1100px) {
 	body.lf-theme .lf-home__filters { order: 3; flex-basis: 100%; justify-content: flex-start; }
 }
-/* 公開日で絞った短い一覧では、人気記事と検索パネルを一覧の下に並べる。 */
-@media (min-width: 1001px) {
-	body.lf-theme .lf-home__columns:not(:has(.lf-home-story--latest:nth-of-type(5))) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	body.lf-theme .lf-home__columns:not(:has(.lf-home-story--latest:nth-of-type(5))) .lf-home__aside {
-		grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr);
-		align-items: start;
-	}
-
-	body.lf-theme .lf-home__columns:not(:has(.lf-home-story--latest:nth-of-type(5))) #popular {
-		grid-row: span 2;
-	}
-}
-
 @media (max-width: 1000px) {
 	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-home__news-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-home__columns { grid-template-columns: minmax(0, 1fr); }
