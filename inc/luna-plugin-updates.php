@@ -40,13 +40,7 @@ function node_luna_register_plugin_updates( array $known_files ): void {
 		if ( ! $installed ) {
 			return $transient;
 		}
-		$release = Luna_GitHub_Release::latest();
-		$theme_version = Luna_GitHub_Release::theme_version( $release['tag_name'] ?? null );
-		if ( null === $theme_version || ! preg_match( '/\A\d+\.\d+\.\d+\z/', $theme_version )
-			|| ! empty( $release['prerelease'] ) || ! empty( $release['draft'] ) ) {
-			return $transient;
-		}
-		$metadata = Luna_GitHub_Release::metadata( $release );
+		$recognized = array();
 		$headers = array( 'name' => 'Plugin Name', 'author' => 'Author', 'uri' => 'Update URI' );
 		foreach ( $installed as $file => $version ) {
 			$current = get_file_data( WP_PLUGIN_DIR . '/' . $file, $headers );
@@ -56,6 +50,22 @@ function node_luna_register_plugin_updates( array $known_files ): void {
 				|| ( '' !== $current['uri'] && Luna_GitHub_Release::REPOSITORY !== $current['uri'] ) ) {
 				continue;
 			}
+			// A WordPress.org plugin may use the same directory as a legacy Luna install.
+			unset( $transient->response[ $file ] );
+			$recognized[ $file ] = $version;
+		}
+		if ( ! $recognized ) {
+			return $transient;
+		}
+
+		$release = Luna_GitHub_Release::latest();
+		$theme_version = Luna_GitHub_Release::theme_version( $release['tag_name'] ?? null );
+		if ( null === $theme_version || ! preg_match( '/\A\d+\.\d+\.\d+\z/', $theme_version )
+			|| ! empty( $release['prerelease'] ) || ! empty( $release['draft'] ) ) {
+			return $transient;
+		}
+		$metadata = Luna_GitHub_Release::metadata( $release );
+		foreach ( $recognized as $file => $version ) {
 			$entry = node_luna_plugin_release_entry( $file, $release, $metadata );
 			if ( null === $entry || ! is_string( $version ) || ! version_compare( $entry['version'], $version, '>' ) ) {
 				continue;
