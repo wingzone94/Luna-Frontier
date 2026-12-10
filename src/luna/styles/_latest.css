@@ -353,12 +353,19 @@ body.lf-theme .m3-card__footer {
 }
 
 @media (min-width: 768px) {
-	body.lf-theme.archive .m3-card__footer {
+	body.lf-theme:is(.archive, .search) .m3-card__content {
+		flex: 1 0 auto;
+	}
+
+	body.lf-theme:is(.archive, .search) .m3-card__footer {
+		margin-block-start: auto;
 		flex-direction: column;
 		align-items: flex-start;
 	}
 
-	body.lf-theme.archive .m3-card__dates {
+	body.lf-theme:is(.archive, .search) .m3-card__dates {
+		inline-size: 100%;
+		margin-inline-start: 0;
 		flex-wrap: wrap;
 		justify-content: flex-start;
 	}
