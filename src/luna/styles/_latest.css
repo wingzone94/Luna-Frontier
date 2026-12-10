@@ -80,6 +80,8 @@ body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category {
 /* Long bilingual names can use a second line without pushing neighbouring pills. */
 body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category[data-lf-long-label],
 body.lf-theme .lf-home-story .lf-home-story__category[data-lf-long-label] {
+	inline-size: fit-content;
+	max-inline-size: min(100%, 18em);
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
