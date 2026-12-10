@@ -1097,34 +1097,30 @@ function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
         $text                = trim( (string) preg_replace( '/[\r\n\t\x{00A0}]+|\s{2,}/u', ' ', $text ) );
     }
 
-    if ( '' === $text || mb_strlen( $text, 'UTF-8' ) <= $max_chars ) {
+    return node_trim_card_excerpt( $text, $max_chars );
+}
+
+/** Keep a complete sentence or clause. Avoid splitting an unbroken product name. */
+function node_trim_card_excerpt( string $text, int $max_chars = 160 ): string {
+    $text = trim( $text );
+    if ( mb_strlen( $text, 'UTF-8' ) <= $max_chars ) {
         return $text;
     }
 
-    $slice    = mb_substr( $text, 0, $max_chars, 'UTF-8' );
-    $min_keep = max( 24, (int) floor( $max_chars * 0.25 ) );
-
-    // Prefer ending cleanly on the last sentence-ending punctuation within range.
-    if ( preg_match_all( '/[。！？][」』）\)]*/u', $slice, $matches, PREG_OFFSET_CAPTURE ) ) {
-        $last      = end( $matches[0] );
-        $byte_end  = $last[1] + strlen( $last[0] );
-        $char_end  = mb_strlen( substr( $slice, 0, $byte_end ), 'UTF-8' );
-        if ( $char_end >= $min_keep ) {
-            return mb_substr( $slice, 0, $char_end, 'UTF-8' );
-        }
+    $slice = mb_substr( $text, 0, $max_chars, 'UTF-8' );
+    if ( preg_match( '/^(.+[。！？!?][」』）)]*|.+\.(?=\s))/us', $slice, $sentence ) ) {
+        return $sentence[1];
     }
 
-    // Avoid cutting inside an ASCII word/number sequence when truncating.
-    $next_char = mb_substr( $text, $max_chars, 1, 'UTF-8' );
-    $last_char = mb_substr( $slice, -1, 1, 'UTF-8' );
-    if ( preg_match( '/[A-Za-z0-9_-]/u', $last_char ) && preg_match( '/[A-Za-z0-9_-]/u', $next_char ) ) {
-        if ( preg_match( '/^(.*[^A-Za-z0-9_-])[A-Za-z0-9_-]+$/u', $slice, $word_match ) ) {
-            if ( mb_strlen( $word_match[1], 'UTF-8' ) >= $min_keep ) {
-                $slice = $word_match[1];
-            }
-        }
+    if ( preg_match( '/^(.{2,})[、，,；;\s]/us', $slice, $clause ) ) {
+        return rtrim( $clause[1] ) . '…';
     }
 
-    $slice = (string) preg_replace( '/[\s、,・:：;；「『（(\[\-]+$/u', '', $slice );
-    return '' !== $slice ? $slice . '…' : mb_substr( $text, 0, $max_chars, 'UTF-8' ) . '…';
+    // Look ahead by one line at most. Omit an unbreakable excerpt instead of printing the article.
+    $preview = mb_substr( $text, 0, $max_chars + 32, 'UTF-8' );
+    if ( preg_match( '/^(.{2,}?)([。！？!?][」』）)]*|[、，,；;\s])/us', $preview, $phrase ) ) {
+        return $phrase[1] . ( preg_match( '/^[。！？!?]/u', $phrase[2] ) ? $phrase[2] : '…' );
+    }
+
+    return '';
 }

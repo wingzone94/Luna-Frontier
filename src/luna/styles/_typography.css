@@ -224,7 +224,7 @@ body.lf-theme .m3-label--category {
 	max-inline-size: 100%;
 }
 
-body.lf-theme :is(.lf-heading-toc .lf-toc__link, .m3-elevated-nav-card__title):lang(ja) {
+body.lf-theme :is(.lf-toc__link, .m3-elevated-nav-card__title, .lf-hero-thumb__label, .lf-hero-slide__title, .lf-article-header__title):lang(ja) {
 	text-wrap: balance;
 }
 
