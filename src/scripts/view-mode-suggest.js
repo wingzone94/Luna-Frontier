@@ -59,9 +59,8 @@ export function initViewModeSuggest() {
     if (isViewSuggestDismissed(dismissed, decision.fingerprint, now)) return;
 
     const copy = COPY[decision.recommended];
-    const narrow = window.matchMedia('(max-width: 600px)').matches;
     const banner = document.createElement('div');
-    banner.className = 'm3-view-suggest ' + (narrow ? 'm3-view-suggest--mobile' : 'm3-view-suggest--header');
+    banner.className = 'm3-view-suggest';
     banner.setAttribute('role', 'region');
     banner.setAttribute('aria-labelledby', 'm3-view-suggest-text');
 
@@ -86,7 +85,11 @@ export function initViewModeSuggest() {
 
     actions.append(apply, dismiss);
     banner.append(text, actions);
-    document.body.appendChild(banner);
+    const topics = document.querySelector('.lf-topic-nav');
+    const main = document.querySelector('main');
+    if (topics) topics.after(banner);
+    else if (main) main.before(banner);
+    else document.body.prepend(banner);
 
     const close = () => {
         document.removeEventListener('keydown', onKey);

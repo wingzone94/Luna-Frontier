@@ -235,6 +235,12 @@ function initNodeLibraryTabs() {
         const nextButton = section.querySelector('[data-node-library-tab-next]');
         const backButton = section.querySelector('[data-node-library-tab-back]');
         if (tabs.length < 2 || panels.length < 2) return;
+        if (nextButton) {
+            const count = document.createElement('span');
+            count.textContent = `全${tabs.length}件`;
+            nextButton.prepend(count);
+            nextButton.setAttribute('aria-label', `全${tabs.length}件、次のタブを表示`);
+        }
         let previousTarget = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.nodeLibraryTab || tabs[0].dataset.nodeLibraryTab;
 
         const activate = (target, shouldFocus = false) => {
@@ -274,7 +280,7 @@ function initNodeLibraryTabs() {
 
         nextButton?.addEventListener('click', () => {
             const nextIndex = Math.min(3, tabs.length - 1);
-            tabs[nextIndex].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'end' });
+            tabs[nextIndex].scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest', inline: 'end' });
             tabs[nextIndex].focus({ preventScroll: true });
         });
 
