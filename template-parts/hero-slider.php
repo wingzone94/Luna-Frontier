@@ -19,6 +19,7 @@ if ( empty( $slides ) ) {
 	return;
 }
 
+$desktop_only    = ! empty( $args['desktop_only'] );
 $total           = count( $slides );
 $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 ?>
@@ -28,6 +29,7 @@ $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 	aria-roledescription="carousel"
 	aria-labelledby="<?php echo esc_attr( $slider_id ); ?>-title"
 	data-lf-hero-slider
+	<?php if ( $desktop_only ) : ?>data-lf-hero-desktop-only<?php endif; ?>
 	data-autoplay="<?php echo $settings['autoplay'] ? 'true' : 'false'; ?>"
 	data-interval="<?php echo esc_attr( (string) $settings['interval'] ); ?>"
 >
@@ -56,7 +58,10 @@ $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 						<article class="lf-hero-slide__card">
 							<div class="lf-hero-slide__media" aria-hidden="true">
 								<?php if ( $slide['has_image'] && $slide['image_html'] ) : ?>
-									<?php echo $is_current ? $slide['image_html'] : node_defer_image_html( $slide['image_html'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									<?php
+									$image_html = $desktop_only ? lf_hero_slider_desktop_image( $slide['image_html'] ) : $slide['image_html'];
+									echo $is_current ? $image_html : node_defer_image_html( $image_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+									?>
 								<?php else : ?>
 									<span class="lf-post-placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span>
 								<?php endif; ?>
@@ -154,7 +159,10 @@ $slider_id       = wp_unique_id( 'lf-hero-slider-' );
 			>
 				<span class="lf-hero-thumb__media" aria-hidden="true">
 					<?php if ( $slide['image_url'] ) : ?>
-						<img src="<?php echo esc_url( $slide['image_url'] ); ?>" alt="<?php echo esc_attr( $slide['title'] ); ?>" loading="lazy">
+						<?php
+						$thumb_html = sprintf( '<img src="%s" alt="%s" loading="lazy">', esc_url( $slide['image_url'] ), esc_attr( $slide['title'] ) );
+						echo $desktop_only ? lf_hero_slider_desktop_image( $thumb_html ) : $thumb_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+						?>
 					<?php else : ?>
 						<span class="lf-post-placeholder material-symbols-outlined" data-icon="article" aria-hidden="true"></span>
 					<?php endif; ?>

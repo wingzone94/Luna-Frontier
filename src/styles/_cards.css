@@ -187,8 +187,7 @@
     transition: transform 0.6s var(--m3-motion-easing);
 }
 
-/* Dark surfaces need a restrained image luminance so bright thumbnails do not
-   read like separate light-mode panels. Keep the source image unchanged. */
+/* Keep the resting archive thumbnail at its original luminance. */
 :is(.c-card__image-gradient, .m3-card__image-gradient) {
     position: absolute;
     inset: 0;
@@ -196,7 +195,7 @@
     transition: background-color 0.3s var(--m3-motion-easing);
 }
 
-[data-theme="dark"] :is(.c-card__image-gradient, .m3-card__image-gradient) {
+[data-theme="dark"] :is(.c-card__image-gradient, .m3-card__image-gradient):not(:where(.m3-archive-layout > .m3-archive-feed *)) {
     background-color: rgb(0 0 0 / 22%);
 }
 

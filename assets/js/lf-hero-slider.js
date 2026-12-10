@@ -2,7 +2,7 @@
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = motion.matches;
 
-  const init = (root) => {
+  const init = (root, mobile) => {
     const viewport = root.querySelector('[data-lf-viewport]');
     const slides = Array.from(root.querySelectorAll('[data-lf-slide]'));
     const dots = Array.from(root.querySelectorAll('[data-lf-dot]'));
@@ -41,6 +41,7 @@
     }
     const physicalSlides = total > 1 ? [edgeCopies[0], ...slides, edgeCopies[1]] : slides;
     let scrollSettled = 0;
+    let swipeReset = 0;
     let pendingTarget = null;
     const autoplayEnabled = root.dataset.autoplay === 'true';
     root.querySelectorAll('[data-lf-controls], [data-lf-thumbs]').forEach(el => { el.hidden = total < 2; });
@@ -138,6 +139,7 @@
     };
 
     const settle = () => {
+      if (mobile?.matches) return;
       const physical = nearestPhysical();
       const settledIndex = total > 1 ? clamp(physical - 1) : 0;
       if (pendingTarget !== null && settledIndex !== pendingTarget) return;
@@ -171,7 +173,7 @@
 
     const startTimer = () => {
       stopTimer();
-      if (total < 2 || reduceMotion || userPaused || hovering || keyboardFocus || pointerHeld || document.hidden) return;
+      if (mobile?.matches || total < 2 || reduceMotion || userPaused || hovering || keyboardFocus || pointerHeld || document.hidden) return;
       timer = window.setTimeout(() => {
         goTo(index + 1);
         startTimer();
@@ -191,6 +193,7 @@
     });
 
     viewport.addEventListener('scroll', () => {
+      if (mobile?.matches) return;
       window.clearTimeout(scrollSettled);
       scrollSettled = window.setTimeout(settle, 180);
       if (pendingTarget !== null) return;
@@ -289,7 +292,8 @@
       touchStart = null;
       if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
       suppressSwipeClick = true;
-      window.setTimeout(() => { suppressSwipeClick = false; }, 350);
+      window.clearTimeout(swipeReset);
+      swipeReset = window.setTimeout(() => { suppressSwipeClick = false; }, 350);
       pauseByUser();
       goTo(index + (dx < 0 ? 1 : -1));
     }, { passive: true });
@@ -316,7 +320,22 @@
       else startTimer();
     });
 
-    window.addEventListener('resize', () => goTo(index, { instant: true }));
+    const alignCurrentSlide = () => {
+      if (!mobile?.matches) goTo(index, { instant: true });
+    };
+    window.addEventListener('resize', alignCurrentSlide);
+    mobile?.addEventListener('change', () => {
+      if (mobile.matches) {
+        stopTimer();
+        window.clearTimeout(scrollSettled);
+        window.clearTimeout(swipeReset);
+        hovering = keyboardFocus = pointerHeld = suppressSwipeClick = false;
+        touchStart = null;
+      } else {
+        alignCurrentSlide();
+        startTimer();
+      }
+    });
 
     goTo(0, { instant: true });
     startTimer();
@@ -325,7 +344,22 @@
 
   const boot = () => {
     document.querySelectorAll('[data-lf-hero-slider]').forEach((root) => {
-      init(root);
+      if (!root.hasAttribute('data-lf-hero-desktop-only')) {
+        init(root);
+        return;
+      }
+      // Match the existing small carousel layout and the picture sources.
+      const mobile = window.matchMedia('(max-width: 767px)');
+      if (!mobile.matches) {
+        init(root, mobile);
+        return;
+      }
+      const startAtDesktop = () => {
+        if (mobile.matches) return;
+        mobile.removeEventListener('change', startAtDesktop);
+        init(root, mobile);
+      };
+      mobile.addEventListener('change', startAtDesktop);
     });
   };
 
