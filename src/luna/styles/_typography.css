@@ -218,7 +218,7 @@ body.lf-theme :is(
 }
 
 /* Optional word boundaries are inserted only for Japanese headings and links. */
-body.lf-theme .lf-phrase-text.lf-phrase-text:lang(ja) {
+html:lang(ja) body.lf-theme .lf-phrase-text:lang(ja) {
 	word-break: keep-all;
 	overflow-wrap: break-word;
 	line-break: strict;

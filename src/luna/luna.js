@@ -222,7 +222,8 @@ function markJapanesePhrases(root) {
       let phrase = '';
       for (const { segment, isWordLike } of TITLE_WORD_SEGMENTER.segment(node.data)) {
         const attached = /^(?:の|が|を|に|で|と|は|も|へ|や|から|まで|より|です|ます|する|した)$/u.test(segment);
-        const compound = /[ァ-ヶー]$/u.test(phrase) && /^[ァ-ヶー]/u.test(segment);
+        const compound = (/[ァ-ヶー]$/u.test(phrase) && /^[ァ-ヶー]/u.test(segment))
+          || (/[0-9０-９]$/u.test(phrase) && /^[年月日時分秒件回人万億円]/u.test(segment));
         if (isWordLike && phrase.trim() && !attached && !compound && !/[「『（【]$/u.test(phrase)) {
           parts.append(phrase, document.createElement('wbr'));
           phrase = '';
