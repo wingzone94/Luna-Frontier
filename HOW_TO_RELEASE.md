@@ -132,6 +132,12 @@ bash scripts/build-luna-zip.sh
 - 2.1.0配布とSPOTLIGHTの切替は個別に判定する。旧特集表示の互換性を確認でき、配布側の条件を満たす場合は、切替を延期してテーマだけ公開できる。移行当日の手順は [SPOTLIGHT運用手順](docs/spotlight-migration-operations.md) を参照。
 6. 承認なしにこのワークフローを実行しない。
 
+### 同梱プラグインのWordPress更新
+
+正式配布候補の `luna-release.json` は、`plugins` に全13プラグインのエントリを持つ。キーは `slug/main.php`、値はバージョン、ZIP名、SHA-256。Luna LibraryとInteractiveの既存フィールドも残す。配布前に `bash scripts/build-plugin-zips.sh --list` の全ZIPと `SHA256SUMS` を照合する。
+
+Luna Frontierが有効なサイトでは、通常プラグインとしてインストール済みの対応プラグインはWordPressの「更新」から個別に更新できる。テーマディレクトリにある同梱コピーはテーマ更新で配布する。固定SHAのEngineをMUローダーで運用する場合は、従来どおり運用手順で配置を切り替える。
+
 ## 7. 更新判定の整合性確認
 
 WordPress の「ダッシュボード → 更新」で確認します。Luna Frontier は GitHub の最新 Release のタグからバージョンを取得し、Luna Library 単体版は同じ Release の `luna-release.json` にある `plugin_version` を使います。インストール済みのバージョンより新しい場合に、WordPress が対応する ZIP を更新候補として表示します。

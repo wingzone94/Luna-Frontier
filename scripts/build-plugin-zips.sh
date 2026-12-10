@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Package all standalone plugin ZIPs in production_plugins/ from plugins-embedded/.
 # Usage:
-#   bash scripts/build-plugin-zips.sh            # rebuild all 11 standalone plugin ZIPs
+#   bash scripts/build-plugin-zips.sh            # rebuild all 13 standalone plugin ZIPs
 #   bash scripts/build-plugin-zips.sh slug1 ...  # rebuild only specified slugs
 set -euo pipefail
 
@@ -11,6 +11,7 @@ mkdir -p "$out_dir"
 
 ALL_SLUGS=(
 	luminous-blocks
+	luminous-core-engine
 	luminous-interactivity
 	luminous-nexus
 	luna-interactive
@@ -20,8 +21,14 @@ ALL_SLUGS=(
 	node-image-compressor
 	node-library
 	node-seo-tools
+	node-series
 	node-signal
 )
+
+if [ "${1:-}" = --list ]; then
+	printf '%s\n' "${ALL_SLUGS[@]}"
+	exit 0
+fi
 
 if [ "$#" -gt 0 ]; then
 	slugs=("$@")
