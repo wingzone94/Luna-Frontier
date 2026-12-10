@@ -236,7 +236,6 @@ body.lf-theme .m3-card__visual img {
 	block-size: auto;
 	object-fit: contain;
 	border-radius: 0;
-	transition: transform var(--lf-motion-emphasized) var(--lf-easing-emphasized);
 }
 
 body.lf-theme .m3-hot-card .m3-card__image-link,
@@ -250,9 +249,11 @@ body.lf-theme .m3-hot-card .m3-card__visual img,
 body.lf-theme :is(.l-card-grid__items--featured, .m3-post-grid__container--featured) > .m3-card > .m3-card__visual img {
 	block-size: 100%;
 	object-fit: cover;
+	transition: transform var(--lf-motion-emphasized) var(--lf-easing-emphasized);
 }
 
-body.lf-theme .m3-card:hover .m3-card__visual img {
+body.lf-theme .m3-hot-card:hover .m3-card__visual img,
+body.lf-theme :is(.l-card-grid__items--featured, .m3-post-grid__container--featured) > .m3-card:hover > .m3-card__visual img {
 	transform: scale(1.04);
 }
 
