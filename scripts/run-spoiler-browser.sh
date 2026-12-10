@@ -40,6 +40,7 @@ define( 'WP_HOME', 'http://' . getenv( 'SPOILER_HTTP_ADDRESS' ) );
 define( 'WP_SITEURL', WP_HOME );
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'DISABLE_WP_CRON', true );
+define( 'WP_HTTP_BLOCK_EXTERNAL', true );
 $table_prefix = 'wp_';
 require_once ABSPATH . 'wp-settings.php';
 PHP

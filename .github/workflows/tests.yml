@@ -161,6 +161,9 @@ jobs:
           mysql -h 127.0.0.1 -u root -proot -e 'CREATE DATABASE article_spoiler_ui'
           wp=(wp --path=/tmp/wp-core)
           "${wp[@]}" config create --dbname=article_spoiler_ui --dbuser=root --dbpass=root --dbhost=127.0.0.1:3306
+          # Fixture publishing must not fetch production OGP assets or dispatch background jobs.
+          "${wp[@]}" config set WP_HTTP_BLOCK_EXTERNAL true --raw
+          "${wp[@]}" config set DISABLE_WP_CRON true --raw
           base=http://127.0.0.1:18483
           "${wp[@]}" core install --url="$base" --title="Warning tests" --admin_user=fixture --admin_password="$(openssl rand -hex 16)" --admin_email=fixture@example.test --skip-email
           # WP-CLI may infer a subdirectory from the absolute --path.
