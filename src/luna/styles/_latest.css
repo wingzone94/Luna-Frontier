@@ -86,7 +86,19 @@ body.lf-theme .m3-card .is-card .m3-label--category-more {
 		grid-template-columns: minmax(0, 1fr) fit-content(35%);
 		align-items: start;
 		align-content: start;
-		min-block-size: 3rem;
+		min-block-size: calc(2 * (0.75rem * 1.2 + 12px) + 4px);
+	}
+
+	body.lf-theme .m3-card .m3-article__category-group.is-card {
+		display: grid;
+		grid-template-columns: minmax(0, auto) minmax(0, auto) max-content;
+		justify-content: start;
+		justify-items: start;
+		max-block-size: none;
+	}
+
+	body.lf-theme .m3-card .is-card .m3-label--category:first-child {
+		grid-column: 1 / -1;
 	}
 }
 
