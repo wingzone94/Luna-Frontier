@@ -41,9 +41,20 @@ final class Node_Connect_Discord_Formatter {
 			$heading = '⏰ 予約記事が公開されました';
 		}
 
+		$description = (string) ( $payload['excerpt'] ?? ( $payload['message'] ?? '' ) );
+		if ( '' !== $description && ! empty( $payload['post_id'] ) ) {
+			// 予約・再送の間に警告が追加された場合も、古い自動抜粋を出さない。
+			$post = get_post( (int) $payload['post_id'] );
+			if ( array_key_exists( 'excerpt', $payload ) ) {
+				$description = $post instanceof WP_Post ? Node_Connect_Event_Bus::public_excerpt( $post ) : '';
+			} elseif ( $post instanceof WP_Post ) {
+				$description = Node_Connect_Event_Bus::get_spoiler_safe_summary( $post ) ?? $description;
+			}
+		}
+
 		$embed = [
 			'title'       => (string) ( $payload['title'] ?? get_bloginfo( 'name' ) ),
-			'description' => mb_substr( (string) ( $payload['excerpt'] ?? ( $payload['message'] ?? '' ) ), 0, 300 ),
+			'description' => mb_substr( $description, 0, 300 ),
 			'color'       => self::resolve_color( (string) ( $payload['series_color'] ?? '' ) ),
 			'timestamp'   => gmdate( 'c' ),
 			'footer'      => [ 'text' => get_bloginfo( 'name' ) . ' — Luna Connect' ],

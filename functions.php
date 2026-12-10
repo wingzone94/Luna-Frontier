@@ -102,6 +102,7 @@ require_once NODE_THEME_DIR . '/inc/print.php';
 require_once NODE_THEME_DIR . '/inc/native-app.php';
 require_once NODE_THEME_DIR . '/inc/hero-slider.php';
 require_once NODE_THEME_DIR . '/inc/icon-font.php';
+require_once NODE_THEME_DIR . '/inc/command-block.php';
 require_once NODE_THEME_DIR . '/inc/performance.php';
 
 /**
@@ -438,39 +439,6 @@ add_filter( 'wp_unique_post_slug', 'luminous_core_auto_post_slug', 10, 4 );
 
 /**
  * -------------------------------------------------------
- * 7.5. body 非表示フォールバック（JSが失敗した場合の保険）
- *
- * style.css の `body { opacity: 0; visibility: hidden }` は
- * JS が `body.is-loaded` を付与することで解除される設計だが、
- * CDN の GSAP 読み込み失敗などで JS がエラーになった場合に
- * ページが真っ白のままになる。
- * noscript タグと JS フォールバックで確実に表示させる。
- * -------------------------------------------------------
- */
-function node_body_visibility_fallback() {
-    echo '<noscript><style>body { opacity: 1 !important; visibility: visible !important; }</style></noscript>' . "\n";
-    // JS が遅延しても最大2秒後には強制表示するフォールバック
-    echo '<script>
-        (function() {
-            var timeout = setTimeout(function() {
-                document.body.classList.add("is-loaded");
-            }, 2000);
-            document.addEventListener("DOMContentLoaded", function() {
-                clearTimeout(timeout);
-                // main.js が is-loaded を付与するが、失敗した場合のフォールバック
-                setTimeout(function() {
-                    if (!document.body.classList.contains("is-loaded")) {
-                        document.body.classList.add("is-loaded");
-                    }
-                }, 500);
-            });
-        })();
-    </script>' . "\n";
-}
-add_action( 'wp_head', 'node_body_visibility_fallback', 2 );
-
-/**
- * -------------------------------------------------------
  * 8. Script Async & Module Loading (TBT Optimization)
  * -------------------------------------------------------
  */
@@ -508,38 +476,6 @@ function node_user_contact_methods( $methods ) {
     return $methods;
 }
 add_filter( 'user_contactmethods', 'node_user_contact_methods' );
-/**
- * -------------------------------------------------------
- * 6. FOUC対策の修正 — オレンジフラッシュ除去 & PageSpeed最適化
- * -------------------------------------------------------
- * 旧実装: html bg=#f90 + body opacity:0 → JS で is-loaded 付与
- * 問題点: JS実行までオレンジ色しか表示されず、LCP を著しく遅延させていた
- * 新実装: html/body を最初から表示。アニメーション演出は is-loaded で行う（任意）
- */
-function node_critical_inline_styles() {
-    // フロントエンド: 最優先でレンダリングブロックを解除
-    if ( ! is_admin() ) {
-        // 背景色は @media screen 限定にする（印刷時に _print.css の白背景を潰さないため）
-        echo '<style id="node-critical-fouc-fix">
-            @media screen {
-                html {
-                    background-color: #FFF4E5 !important;
-                }
-                html[data-theme="dark"],
-                body[data-theme="dark"] ~ html,
-                [data-theme="dark"] {
-                    background-color: #1B1812 !important;
-                }
-            }
-            body {
-                opacity: 1 !important;
-                visibility: visible !important;
-            }
-        </style>';
-    }
-}
-add_action( 'wp_head', 'node_critical_inline_styles', 1 );
-
 /**
  * 管理画面 / エディタ用の表示保護
  */
@@ -1466,6 +1402,9 @@ function node_404_redirect_is_supported_archive( WP_Query $wp_query, string $bas
  * HTTP操作は行わず、対象外の場合はnullを返す。
  */
 function node_resolve_404_redirect_target( WP_Query $wp_query, string $request_uri ): ?string {
+	if ( $wp_query->get( 'luna_spotlight_terminal_404' ) ) {
+		return null;
+	}
 	$relative_path = node_404_redirect_relative_path( $request_uri );
 
 	if ( preg_match( '#^(.*?)(?:^|/)page/([1-9][0-9]*)$#', $relative_path, $page_match ) ) {

@@ -1,3 +1,18 @@
+.luminous-article-spoiler-badge {
+    display: inline-block;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    padding: .15em .55em;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    color: var(--md-sys-color-on-surface, CanvasText);
+    background: var(--md-sys-color-surface, Canvas);
+    font-size: .75rem;
+    font-weight: 650;
+    line-height: 1.5;
+    vertical-align: middle;
+}
+
 /* --- Post Grid & Cards (Ver 0.7.0 Pure Edition) --- */
 
 :is(.l-card-grid, .m3-post-grid) {

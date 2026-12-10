@@ -679,6 +679,10 @@ function node_the_tag_labels($post_id = null) {
 function node_the_post_badges($post_id = null, $mode = 'compact', $types = ['ai', 'sponsor']) {
     if (!$post_id) $post_id = get_the_ID();
     
+    if ( 'compact' === $mode ) {
+        do_action( 'luminous_article_card_notice', (int) $post_id );
+    }
+
     // --- AI生成コンテンツの統合判定 ---
     $has_ai_media = get_post_meta($post_id, '_node_is_ai_generated', true) === '1';
     $has_ai_text  = get_post_meta($post_id, '_node_is_ai_text_generated', true) === '1';
@@ -1053,6 +1057,10 @@ function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
         return '';
     }
 
+    if ( function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post_obj->ID ) ) {
+        return trim( wp_strip_all_tags( strip_shortcodes( get_the_excerpt( $post_obj ) ) ) );
+    }
+
     $max_chars = max( 20, $max_chars );
 
     if ( has_excerpt( $post_obj ) ) {
@@ -1069,6 +1077,9 @@ function node_get_clean_excerpt( $post = null, int $max_chars = 160 ): string {
     }
 
     $content = (string) $post_obj->post_content;
+    if ( function_exists( 'luminous_strip_spoiler_disclosure' ) ) {
+        $content = luminous_strip_spoiler_disclosure( $content );
+    }
     if ( function_exists( 'excerpt_remove_blocks' ) ) {
         $content = excerpt_remove_blocks( $content );
     }

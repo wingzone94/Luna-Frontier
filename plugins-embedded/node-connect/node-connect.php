@@ -63,6 +63,7 @@ final class Node_Connect {
 	}
 
 	private function load_dependencies(): void {
+		require_once NODE_CONNECT_DIR . 'includes/class-luna-public-text.php';
 		require_once NODE_CONNECT_DIR . 'includes/class-delivery-log.php';
 		require_once NODE_CONNECT_DIR . 'includes/class-discord-formatter.php';
 		require_once NODE_CONNECT_DIR . 'includes/class-webhook-sender.php';

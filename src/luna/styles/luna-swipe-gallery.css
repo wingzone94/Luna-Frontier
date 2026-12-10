@@ -819,8 +819,37 @@ body[data-theme="dark"] .lf-image-spoiler {
 		padding: 0.25rem 0.55rem;
 	}
 
-	.lf-slide-revealed-badge,
-	.lf-swipe-gallery:not(.lf-sg--single) .lf-spoiler-overlay--slide .lf-spoiler-corner-badge {
+	.lf-sg-stage-shell {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.lf-sg-stage-shell > .lf-sg-controls {
+		position: static;
+		order: 1;
+		aspect-ratio: auto;
+		block-size: auto;
+		padding: .5rem .75rem 0;
+	}
+
+	.lf-sg-stage-shell > .lf-sg-dots {
+		order: 2;
+	}
+
+	.lf-swipe-gallery:not(.lf-sg--single):is([data-lf-gallery-spoiler="true"], :has([data-lf-slide-spoiler="true"])) .lf-sg-media-box,
+	.lf-swipe-gallery:not(.lf-sg--single) .lf-spoiler-overlay--gallery {
+		min-block-size: 15rem;
+	}
+
+	.lf-swipe-gallery:not(.lf-sg--single) :is(.lf-spoiler-overlay--slide, .lf-spoiler-overlay--gallery) {
+		padding-block-start: 2.75rem;
+	}
+
+	.lf-swipe-gallery:not(.lf-sg--single) :is(.lf-spoiler-overlay--slide, .lf-spoiler-overlay--gallery) .lf-spoiler-corner-badge {
+		display: none;
+	}
+
+	.lf-slide-revealed-badge {
 		top: 2.65rem;
 		left: 0.5rem;
 	}

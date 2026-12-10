@@ -38,7 +38,7 @@ for slug in "${slugs[@]}"; do
 
 	staging=$(mktemp -d)
 	mkdir -p "$staging/$slug"
-	rsync -a --exclude='.DS_Store' "$src_dir/" "$staging/$slug/"
+	git -C "$src_dir" ls-files -z . | rsync -a --no-links --from0 --files-from=- --exclude='.DS_Store' "$src_dir/" "$staging/$slug/"
 	(cd "$staging" && zip -qr "$staging/${slug}.zip" "$slug")
 	mv "$staging/${slug}.zip" "$out_dir/${slug}.zip"
 	rm -rf "$staging"

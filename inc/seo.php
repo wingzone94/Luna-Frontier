@@ -103,6 +103,49 @@ function node_seo_json_ld() {
         ];
     }
 
+    // 3. CollectionPage Schema (SPOTLIGHT catalog & public feature archives)
+    $is_spotlight_catalog = function_exists( 'node_current_custom_archive' ) && 'spotlight' === node_current_custom_archive();
+    $is_spotlight_tax     = is_tax( 'luna_spotlight' );
+    if ( ( $is_spotlight_catalog || $is_spotlight_tax ) && ! apply_filters( 'node_seo_external_owns', false, 'CollectionPage' ) ) {
+        $collection_url = function_exists( 'node_indexing_listing_url' ) ? node_indexing_listing_url() : '';
+        if ( '' !== $collection_url ) {
+            $collection_valid = true;
+            if ( $is_spotlight_tax ) {
+                $term = get_queried_object();
+                if ( ! $term instanceof WP_Term
+                    || ( is_callable( array( \LuminousCore\Engine\Spotlight::class, 'public_term' ) )
+                        && ! \LuminousCore\Engine\Spotlight::public_term( $term ) ) ) {
+                    $collection_valid = false;
+                } else {
+                    $collection_name = html_entity_decode( (string) $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+                    $collection_desc = trim( html_entity_decode( wp_strip_all_tags( (string) $term->description ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+                }
+            } else {
+                $collection_name = 'SPOTLIGHT 特集一覧';
+                $collection_desc = '気になるテーマを、もっと深く。Luminous Core の特集アーカイブ。';
+            }
+
+            if ( $collection_valid ) {
+                $collection = [
+                    '@context' => 'https://schema.org',
+                    '@type'    => 'CollectionPage',
+                    '@id'      => $collection_url,
+                    'url'      => $collection_url,
+                    'name'     => $collection_name,
+                    'isPartOf' => [
+                        '@type' => 'WebSite',
+                        'name'  => html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+                        'url'   => home_url( '/' ),
+                    ],
+                ];
+                if ( '' !== $collection_desc ) {
+                    $collection['description'] = $collection_desc;
+                }
+                $payloads[] = $collection;
+            }
+        }
+    }
+
     foreach ( $payloads as $payload ) {
         $json = wp_json_encode( $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP );
         if ( is_string( $json ) && '' !== $json ) {
@@ -164,7 +207,7 @@ add_action( 'template_redirect', 'node_maybe_render_opensearch_description', 0 )
  * 2. 標準メタディスクリプションの出力
  */
 function node_seo_meta_description() {
-    if ( apply_filters( 'node_seo_external_owns', false, 'description' ) || node_seo_is_private_view() ) {
+    if ( apply_filters( 'node_seo_external_owns', false, 'description' ) || node_seo_is_private_view() || is_404() ) {
         return;
     }
     if ( is_singular() ) {
@@ -173,14 +216,17 @@ function node_seo_meta_description() {
         if ( is_singular( 'post' ) ) {
             $current_page = max( 1, (int) get_query_var( 'page' ) );
 
-            if ( $current_page > 1 ) {
+            if ( $current_page > 1 && ! ( function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( get_queried_object_id() ) ) ) {
                 $content = get_post_field( 'post_content', get_queried_object_id() );
                 $pages   = is_string( $content ) ? preg_split( '/<!--\s*nextpage\s*-->/i', $content ) : array();
 
                 if ( isset( $pages[ $current_page - 1 ] ) ) {
-                    $raw_page  = $pages[ $current_page - 1 ];
+                    $raw_page = $pages[ $current_page - 1 ];
                     if ( function_exists( 'luna_frontier_strip_spoiler_blocks_from_raw' ) ) {
                         $raw_page = luna_frontier_strip_spoiler_blocks_from_raw( $raw_page );
+                    }
+                    if ( function_exists( 'luminous_strip_spoiler_disclosure' ) ) {
+                        $raw_page = luminous_strip_spoiler_disclosure( $raw_page );
                     }
                     $page_desc = strip_shortcodes( $raw_page );
                     $page_desc = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $page_desc ) ) );
@@ -197,6 +243,8 @@ function node_seo_meta_description() {
                 }
             }
         }
+    } elseif ( function_exists( 'node_current_custom_archive' ) && 'spotlight' === node_current_custom_archive() ) {
+        $desc = '気になるテーマを、もっと深く。Luminous Core の特集アーカイブ。';
     } elseif ( is_category() || is_tag() || is_tax() ) {
         $desc = term_description();
     } else {
@@ -277,6 +325,15 @@ function node_the_breadcrumbs() {
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
         echo '<span itemprop="name">' . esc_html( $current_label ) . '</span>';
         echo '<meta itemprop="position" content="' . $pos . '" /></li>';
+    } elseif ( is_tax( 'luna_spotlight' ) ) {
+        echo '<li class="m3-breadcrumbs__separator" aria-hidden="true"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
+        echo '<li class="m3-breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
+        echo '<a itemprop="item" href="' . esc_url( node_get_spotlight_url() ) . '"><span itemprop="name">SPOTLIGHT</span></a>';
+        echo '<meta itemprop="position" content="2" /></li>';
+        echo '<li class="m3-breadcrumbs__separator" aria-hidden="true"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
+        echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem" aria-current="page">';
+        echo '<span itemprop="name">' . esc_html( single_term_title( '', false ) ) . '</span>';
+        echo '<meta itemprop="position" content="3" /></li>';
     } elseif ( is_category() || is_tag() || is_tax() ) {
         echo '<li class="m3-breadcrumbs__separator"><span class="material-symbols-outlined" data-icon="chevron_right"></span></li>';
         echo '<li class="m3-breadcrumbs__item m3-breadcrumbs__item--current" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">';
@@ -305,6 +362,8 @@ function node_get_archive_title() {
         return single_cat_title( '', false );
     } elseif ( is_tag() ) {
         return single_tag_title( '', false );
+    } elseif ( is_tax() ) {
+        return single_term_title( '', false );
     } elseif ( is_author() ) {
         return get_the_author();
     } elseif ( is_year() ) {

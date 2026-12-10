@@ -1,0 +1,141 @@
+.lf-command {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin-block: var(--lf-space-m, 1.5rem);
+	padding: var(--lf-space-xs, .75rem);
+	border: 1px solid var(--lf-rule-strong, GrayText);
+	border-radius: var(--lf-shape-action, .5rem);
+	background: var(--md-sys-color-surface-container, Canvas);
+	color: var(--lc-on-surface, CanvasText);
+}
+
+.lf-command__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--lf-space-2xs, .5rem);
+	margin-block-end: var(--lf-space-2xs, .5rem);
+}
+
+.lf-command__environment {
+	font-size: .875rem;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.lf-command .lf-command__copy {
+	--lf-command-copy-surface: var(--md-sys-color-surface-container, Canvas);
+	display: grid;
+	place-items: center;
+	min-inline-size: 3rem;
+	min-block-size: 3rem;
+	margin-inline-start: auto;
+	padding: 0;
+	border: 1px solid var(--md-sys-color-outline, currentColor);
+	border-radius: var(--lf-shape-action, .5rem);
+	background: var(--lf-command-copy-surface);
+	color: inherit;
+	cursor: pointer;
+}
+
+.lf-command .lf-command__copy[hidden] {
+	display: none;
+}
+
+.lf-command .lf-command__copy:hover {
+	--lf-command-copy-surface: var(--md-sys-color-surface-container-highest, ButtonFace);
+}
+
+.lf-command__copy-icon {
+	position: relative;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+.lf-command__copy-icon::before,
+.lf-command__copy-icon::after {
+	content: "";
+	position: absolute;
+	inline-size: .8rem;
+	block-size: .85rem;
+	border: 2px solid currentColor;
+	border-radius: .125rem;
+}
+
+.lf-command__copy-icon::before {
+	inset-block-start: 0;
+	inset-inline-start: 0;
+}
+
+.lf-command__copy-icon::after {
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	background: var(--lf-command-copy-surface);
+}
+
+.lf-command__clipboard {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	pointer-events: none;
+	font-size: 1rem;
+}
+
+.lf-command :is(.lf-command__body, .lf-command__manual) {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	margin: 0;
+	padding: var(--lf-space-xs, .75rem);
+	overflow-x: auto;
+	border-radius: var(--lf-shape-surface, .25rem);
+	background: var(--md-sys-color-surface-container-highest, Canvas);
+	color: inherit;
+	font-size: .9375rem;
+	white-space: pre;
+}
+
+.lf-command .lf-command__manual {
+	inline-size: 100%;
+	border: 1px solid var(--md-sys-color-outline, currentColor);
+	resize: vertical;
+}
+
+.lf-command .lf-command__text {
+	display: block;
+	padding: 0;
+	background: none;
+	color: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	white-space: inherit;
+	overflow-wrap: normal;
+	word-break: normal;
+	user-select: text;
+}
+
+.lf-command .lf-command__description,
+.lf-command__status:not(:empty) {
+	font-size: .875rem;
+	overflow-wrap: anywhere;
+}
+
+.lf-command__status:not(:empty) {
+	margin-block-end: var(--lf-space-2xs, .5rem);
+}
+
+.lf-command .lf-command__description {
+	margin: var(--lf-space-2xs, .5rem) 0 0;
+	white-space: pre-wrap;
+}
+
+.lf-command :is(.lf-command__copy, .lf-command__body, .lf-command__manual):focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}

@@ -83,7 +83,8 @@
 	block-size: var(--reading-thumb-size);
 	overflow: hidden;
 	border-radius: var(--md-sys-shape-corner-medium, .75rem);
-	background-color: color-mix(in srgb, var(--reading-tone) 60%, var(--reading-fill));
+	/* Flatten the nested mix for WebKit. 60% + 40% × 27% = 70.8%. */
+	background-color: color-mix(in srgb, var(--reading-tone) 70.8%, var(--lf-paper, Canvas));
 }
 
 .luna-reading__image .material-symbols-outlined {
@@ -133,8 +134,9 @@
 	inline-size: 2.5rem;
 	block-size: 2.5rem;
 	border-radius: 50%;
-	background-color: color-mix(in srgb, currentColor var(--reading-state, 0%), var(--reading-tone));
-	transition: background-color var(--reading-motion);
+	background-color: var(--reading-tone);
+	box-shadow: inset 0 0 0 2rem color-mix(in srgb, currentColor var(--reading-state, 0%), transparent);
+	transition: box-shadow var(--reading-motion);
 }
 
 .luna-reading__arrow .material-symbols-outlined {

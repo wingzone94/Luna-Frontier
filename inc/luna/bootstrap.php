@@ -132,7 +132,7 @@ function luna_frontier_enqueue_assets(): void {
 	}
 
 	$script = luna_frontier_manifest_entry( 'src/luna/luna.js' );
-	if ( get_query_var( 'node_spotlight' ) ) {
+	if ( get_query_var( 'node_spotlight' ) || is_tax( 'luna_spotlight' ) ) {
 		$spotlight_style = luna_frontier_manifest_entry( 'src/luna/styles/luna-spotlight.css' );
 		if ( null !== $spotlight_style ) {
 			$spotlight_file = $spotlight_style['css'][0] ?? $spotlight_style['file'];
@@ -199,31 +199,6 @@ function luna_frontier_spotlight_template( string $template ): string {
 }
 add_filter( 'template_include', 'luna_frontier_spotlight_template', 100 );
 
-/** Use a published article's cover from the same feature, never an unrelated image. */
-function luna_frontier_spotlight_image_id( array $feature ): int {
-	$term = get_term_by( 'slug', (string) ( $feature['slug'] ?? '' ), 'category' );
-	if ( ! $term instanceof WP_Term ) {
-		return 0;
-	}
-	$posts = get_posts(
-		array(
-			'category'       => $term->term_id,
-			'post_status'    => 'publish',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			'meta_query'     => array(
-				array(
-					'key'     => '_thumbnail_id',
-					'value'   => 0,
-					'compare' => '>',
-					'type'    => 'NUMERIC',
-				),
-			),
-		)
-	);
-	return $posts ? (int) get_post_thumbnail_id( $posts[0] ) : 0;
-}
-
 /** All-articles keeps the Node 1.3.2 content presentation, including pagination. */
 function luna_frontier_is_legacy_archive(): bool {
 	return (bool) get_query_var( 'node_all_articles' );
@@ -244,8 +219,36 @@ function luna_frontier_register_menus(): void {
 }
 add_action( 'after_setup_theme', 'luna_frontier_register_menus', 20 );
 
-/** Include the editorial home icons in the existing font subset. */
+/** Include the editorial home and active SPOTLIGHT icons in the existing font subset. */
 function luna_frontier_home_icon_names( array $names ): array {
-	return array_merge( $names, array( 'star', 'label' ) );
+	$extra = array( 'star', 'label', 'local_fire_department', 'arrow_forward', 'shelves' );
+	if ( function_exists( 'node_get_spotlight_categories' ) ) {
+		foreach ( node_get_spotlight_categories() as $feature ) {
+			$icon = isset( $feature['icon'] ) && is_string( $feature['icon'] ) ? $feature['icon'] : '';
+			if ( '' !== $icon && 1 === preg_match( '/^[a-z0-9_]{1,64}$/D', $icon ) ) {
+				$extra[] = $icon;
+			}
+		}
+	}
+	return array_values( array_unique( array_merge( $names, $extra ) ) );
 }
 add_filter( 'node_icon_font_names', 'luna_frontier_home_icon_names' );
+
+
+/** Keep the selected lead in the same paginated result set as the other posts. */
+function luna_frontier_spotlight_lead_order( $orderby, $query ) {
+	if ( $query->is_main_query() && $query->is_tax( 'luna_spotlight' ) ) {
+		$term = $query->get_queried_object();
+		$lead = $term instanceof WP_Term
+			? ( is_callable( array( \LuminousCore\Engine\Spotlight::class, 'main_post_id' ) )
+				? \LuminousCore\Engine\Spotlight::main_post_id( (int) $term->term_id )
+				: absint( get_term_meta( $term->term_id, '_luna_spotlight_main', true ) ) )
+			: 0;
+		if ( $lead ) {
+			global $wpdb;
+			return $wpdb->prepare( "({$wpdb->posts}.ID = %d) DESC", $lead ) . ( $orderby ? ', ' . $orderby : '' );
+		}
+	}
+	return $orderby;
+}
+add_filter( 'posts_orderby', 'luna_frontier_spotlight_lead_order', 20, 2 );

@@ -129,6 +129,11 @@ function node_indexing_listing_url(): string {
 	$archive = node_current_custom_archive();
 	if ( $archive ) {
 		$base = node_custom_archive_base_url( $archive );
+	} elseif ( is_tax( 'luna_spotlight' ) ) {
+		$base = get_term_link( get_queried_object() );
+		if ( is_wp_error( $base ) ) {
+			return '';
+		}
 	} elseif ( is_home() ) {
 		$posts_page = (int) get_option( 'page_for_posts' );
 		$base = $posts_page > 0 && get_queried_object_id() === $posts_page && 'page' === get_option( 'show_on_front' ) ? get_permalink( $posts_page ) : home_url( '/' );
@@ -310,3 +315,67 @@ add_filter( 'wp_sitemaps_taxonomies_query_args', 'node_indexing_sitemap_taxonomi
  * `/category/spotlight/` からの301の転送先でもあるため発見性は足りている。
  * canonical と title を与えたことで重複判定の材料は解消済み。
  */
+
+/** Share metadata for editorial collections and /spotlight/ catalog uses public term/archive content only. */
+function luna_frontier_spotlight_share_tags(): void {
+	if ( is_feed() || is_404() || is_preview() ) {
+		return;
+	}
+	$is_catalog = ( 'spotlight' === node_current_custom_archive() );
+	$is_feature = is_tax( 'luna_spotlight' );
+	if ( ! $is_catalog && ! $is_feature ) {
+		return;
+	}
+
+	$url = node_indexing_listing_url();
+	if ( '' === $url ) {
+		return;
+	}
+
+	$site_name = (string) get_bloginfo( 'name' );
+	if ( $is_feature ) {
+		$term = get_queried_object();
+		if ( ! $term instanceof WP_Term ) {
+			return;
+		}
+		if ( is_callable( array( \LuminousCore\Engine\Spotlight::class, 'public_term' ) )
+			&& ! \LuminousCore\Engine\Spotlight::public_term( $term ) ) {
+			return;
+		}
+		$title = (string) $term->name;
+		$desc  = trim( wp_strip_all_tags( (string) $term->description ) );
+		if ( '' === $desc ) {
+			$desc = sprintf( '%sの特集記事一覧（%s）', $title, $site_name );
+		}
+	} else {
+		$title = __( 'SPOTLIGHT 特集一覧', 'node' );
+		$desc  = __( '気になるテーマを、もっと深く。Luminous Core の特集アーカイブ。', 'node' );
+	}
+
+	$og = array(
+		'og:url'         => $url,
+		'og:type'        => 'website',
+		'og:title'       => $title,
+		'og:description' => $desc,
+		'og:site_name'   => $site_name,
+		'og:locale'      => 'ja_JP',
+	);
+	foreach ( $og as $property => $value ) {
+		if ( '' !== $value && ! apply_filters( 'node_seo_external_owns', false, $property ) ) {
+			printf( '<meta property="%s" content="%s">' . "\n", esc_attr( $property ), esc_attr( $value ) );
+		}
+	}
+
+	$twitter = array(
+		'twitter:card'        => 'summary',
+		'twitter:title'       => $title,
+		'twitter:description' => $desc,
+	);
+	foreach ( $twitter as $name => $value ) {
+		if ( '' !== $value && ! apply_filters( 'node_seo_external_owns', false, $name ) ) {
+			printf( '<meta name="%s" content="%s">' . "\n", esc_attr( $name ), esc_attr( $value ) );
+		}
+	}
+}
+add_action( 'wp_head', 'luna_frontier_spotlight_share_tags' );
+add_action( 'node_seo_fallback_head', 'luna_frontier_spotlight_share_tags' );

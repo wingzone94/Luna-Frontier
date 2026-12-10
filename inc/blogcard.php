@@ -61,7 +61,7 @@ function node_internal_url_to_postid( string $url ): int {
 }
 
 /** 公開済み記事、または予約記事のカード用メタデータを毎回最新状態から取得する。 */
-function node_blogcard_internal_ogp( string $url, ?int $post_id = null ) {
+function node_blogcard_internal_ogp( string $url, ?int $post_id = null, ?string $description = null ) {
 	$post_id = $post_id ?? node_internal_url_to_postid( $url );
 	if ( ! $post_id ) {
 		return false;
@@ -76,7 +76,7 @@ function node_blogcard_internal_ogp( string $url, ?int $post_id = null ) {
 	$is_scheduled = 'future' === $post->post_status;
 	return array(
 		'title'        => get_the_title( $post ),
-		'description'  => $is_scheduled ? '' : get_the_excerpt( $post ),
+		'description'  => $is_scheduled ? '' : ( $description ?? get_the_excerpt( $post ) ),
 		'image'        => get_the_post_thumbnail_url( $post, 'large' ) ?: '',
 		'site_name'    => get_bloginfo( 'name' ),
 		'is_internal'  => true,
@@ -645,6 +645,7 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 					</div>
 				<?php endif; ?>
 				<div class="m3-blogcard__text">
+					<?php if ( $is_internal && ! $is_scheduled && ! empty( $ogp['post_id'] ) ) { do_action( 'luminous_article_card_notice', (int) $ogp['post_id'] ); } ?>
 					<?php if ( $is_scheduled ) : ?>
 					<span class="m3-blogcard__overlay">
 					<?php else : ?>
@@ -1045,7 +1046,7 @@ function node_blogcard_defer( string $html ): string {
 	return '<div class="node-blogcard-slot" data-sig="' . esc_attr( $signature ) . '">' . $payload . '</div>';
 }
 
-/** Refresh signed slots in memory. Avoid rendering excerpts or persisting oEmbed metadata. */
+/** Refresh signed slots in memory, including cached descriptions predating a warning. */
 function node_blogcard_refresh_internal_slot( string $html ): string {
 	$tags = new WP_HTML_Tag_Processor( $html );
 	if ( ! $tags->next_tag( array( 'class_name' => 'm3-blogcard-wrap' ) ) ) {
@@ -1067,6 +1068,17 @@ function node_blogcard_refresh_internal_slot( string $html ): string {
 	$post = get_post( $post_id );
 	if ( ! $post || 'publish' !== $post->post_status || '' !== $post->post_password || ! is_post_type_viewable( $post->post_type ) ) {
 		return '';
+	}
+	$has_spoiler = function_exists( 'luminous_article_has_spoiler' ) && luminous_article_has_spoiler( $post_id );
+	$partial = Luna_Public_Text::has_disclosure( $post );
+	if ( $has_spoiler || $partial || str_contains( $html, 'luminous-article-spoiler-badge' ) ) {
+		// A previously enabled warning may have cached its generic text. Reading raw
+		// content avoids recursively processing embeds in the target's automatic excerpt.
+		$description = $partial && ! $has_spoiler
+			? ( has_excerpt( $post ) ? wp_strip_all_tags( $post->post_excerpt ) : Luna_Public_Text::from_raw( $post->post_content ) )
+			: node_get_clean_excerpt( $post );
+		$ogp = node_blogcard_internal_ogp( $url, $post_id, $description );
+		return $ogp ? node_blogcard_markup( $ogp, $url ) : '';
 	}
 	$canonical = node_blogcard_normalize_internal_url( $url, (string) get_permalink( $post ) );
 	if ( $canonical === $url ) {

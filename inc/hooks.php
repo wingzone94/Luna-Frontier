@@ -15,6 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-luna-public-text.php';
+
 /* ==========================================================================
    1. AI Core Hooks
    ========================================================================== */
@@ -36,7 +38,8 @@ function luminous_get_ai_summary( int $post_id ): string {
 		$summary = get_post_meta( $post_id, '_node_ai_summary', true );
 	}
 
-	return is_string( $summary ) ? trim( $summary ) : '';
+	$post = get_post( $post_id );
+	return $post && is_string( $summary ) ? trim( Luna_Public_Text::public_summary( $post, $summary ) ) : '';
 }
 
 /**

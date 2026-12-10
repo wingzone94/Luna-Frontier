@@ -298,7 +298,7 @@ final class Node_Connect_X_Poster {
 
 	/**
 	 * テンプレートのプレースホルダを記事データで置換する。
-	 * {{summary}} は AI要約（_node_ai_summary）を優先し、無ければ抜粋。
+	 * {{summary}} は通常はAI要約、警告付き記事では公開用抜粋または警告文。
 	 *
 	 * 投稿全体が X_WEIGHTED_LIMIT に収まるよう、{{summary}} は残り予算で切り詰め、
 	 * {{tags}}（記事タグのハッシュタグ列）は収まる分だけ末尾に付ける。
@@ -316,9 +316,12 @@ final class Node_Connect_X_Poster {
 		$has_tags = str_contains( $text, '{{tags}}' );
 
 		if ( str_contains( $text, '{{summary}}' ) ) {
-			$summary = (string) get_post_meta( $post->ID, '_node_ai_summary', true );
-			if ( '' === trim( $summary ) ) {
-				$summary = get_the_excerpt( $post );
+			$summary = Node_Connect_Event_Bus::get_spoiler_safe_summary( $post );
+			if ( null === $summary ) {
+				$summary = Luna_Public_Text::public_summary( $post, (string) get_post_meta( $post->ID, '_node_ai_summary', true ) );
+				if ( '' === trim( $summary ) ) {
+					$summary = Node_Connect_Event_Bus::public_excerpt( $post );
+				}
 			}
 			$summary = wp_strip_all_tags( $summary );
 

@@ -43,13 +43,24 @@
     "src": "src/luna/styles/luna-spotlight.css",
     "isEntry": true
   },
+  "src/luna/styles/luna-swipe-gallery.css": {
+    "file": "css/luna-swipe-gallery-style.css",
+    "src": "src/luna/styles/luna-swipe-gallery.css",
+    "isEntry": true
+  },
   "src/luna/styles/luna.css": {
     "file": "css/luna-style.css",
     "src": "src/luna/styles/luna.css",
     "isEntry": true
   },
+  "src/luna/swipe-gallery.js": {
+    "file": "js/luna-swipe-gallery.js",
+    "name": "luna-swipe-gallery",
+    "src": "src/luna/swipe-gallery.js",
+    "isEntry": true
+  },
   "src/main.js": {
-    "file": "js/main.rNpeZFj_.js",
+    "file": "js/main.etdtMuur.js",
     "name": "main",
     "src": "src/main.js",
     "isEntry": true,
@@ -64,9 +75,11 @@
       "src/scripts/footnotes-popover.js",
       "src/scripts/reading-badge-animation.js",
       "src/scripts/series-toc.js",
+      "src/scripts/product-card-popover.js",
       "src/gsap.js",
       "src/scripts/color-mode.js",
-      "_vendor.CZWT1Kl-.js"
+      "_vendor.CZWT1Kl-.js",
+      "src/scripts/library-price-animation.js"
     ]
   },
   "src/scripts/color-extraction.js": {
@@ -79,7 +92,7 @@
     ]
   },
   "src/scripts/color-mode.js": {
-    "file": "js/color-mode.BpMAbzfn.js",
+    "file": "js/color-mode.B2puc9Tz.js",
     "name": "color-mode",
     "src": "src/scripts/color-mode.js",
     "isDynamicEntry": true,
@@ -88,13 +101,13 @@
     ]
   },
   "src/scripts/comment-form.js": {
-    "file": "js/comment-form.BMiWK0ug.js",
+    "file": "js/comment-form.BhMypaHE.js",
     "name": "comment-form",
     "src": "src/scripts/comment-form.js",
     "isDynamicEntry": true
   },
   "src/scripts/footnotes-popover.js": {
-    "file": "js/footnotes-popover.DbM5OYNb.js",
+    "file": "js/footnotes-popover.ByS0J5jZ.js",
     "name": "footnotes-popover",
     "src": "src/scripts/footnotes-popover.js",
     "isDynamicEntry": true,
@@ -108,10 +121,22 @@
     "src": "src/scripts/header-clock.js",
     "isDynamicEntry": true
   },
+  "src/scripts/library-price-animation.js": {
+    "file": "js/library-price-animation.B2dl_721.js",
+    "name": "library-price-animation",
+    "src": "src/scripts/library-price-animation.js",
+    "isDynamicEntry": true
+  },
   "src/scripts/pagination.js": {
     "file": "js/pagination.CLy-ngJF.js",
     "name": "pagination",
     "src": "src/scripts/pagination.js",
+    "isDynamicEntry": true
+  },
+  "src/scripts/product-card-popover.js": {
+    "file": "js/product-card-popover.4FRZzdf2.js",
+    "name": "product-card-popover",
+    "src": "src/scripts/product-card-popover.js",
     "isDynamicEntry": true
   },
   "src/scripts/reading-badge-animation.js": {
@@ -121,19 +146,19 @@
     "isDynamicEntry": true
   },
   "src/scripts/search-platforms.js": {
-    "file": "js/search-platforms.BIOnupSy.js",
+    "file": "js/search-platforms.COLciVTG.js",
     "name": "search-platforms",
     "src": "src/scripts/search-platforms.js",
     "isDynamicEntry": true
   },
   "src/scripts/series-toc.js": {
-    "file": "js/series-toc.B2E_gD3L.js",
+    "file": "js/series-toc.Km3rrsIs.js",
     "name": "series-toc",
     "src": "src/scripts/series-toc.js",
     "isDynamicEntry": true
   },
   "src/scripts/table-sorter.js": {
-    "file": "js/table-sorter.BQQKJp4j.js",
+    "file": "js/table-sorter.DZ6MOS6f.js",
     "name": "table-sorter",
     "src": "src/scripts/table-sorter.js",
     "isDynamicEntry": true

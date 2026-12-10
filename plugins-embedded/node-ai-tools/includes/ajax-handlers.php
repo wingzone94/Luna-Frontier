@@ -35,7 +35,7 @@ if ( ! function_exists( 'node_ai_store_summary_result' ) ) {
      *
      * @return array<string, mixed>|WP_Error
      */
-    function node_ai_store_summary_result( int $post_id, $result, int $user_id = 0 ) {
+    function node_ai_store_summary_result( int $post_id, $result, int $user_id = 0, ?string $source = null ) {
         $raw  = is_array( $result ) ? (string) ( $result['text'] ?? '' ) : (string) $result;
         $data = node_ai_parse_json_response( $raw );
 
@@ -49,7 +49,10 @@ if ( ! function_exists( 'node_ai_store_summary_result' ) ) {
             return new WP_Error( 'summary_parse_failed', '要約結果の解析に失敗しました。' );
         }
 
-        update_post_meta( $post_id, '_node_ai_summary', $summary );
+        update_post_meta( $post_id, '_node_ai_summary', wp_slash( $summary ) );
+        if ( null !== $source ) {
+            update_post_meta( $post_id, '_node_ai_summary_source', Luna_Public_Text::signature( $source, $summary ) );
+        }
         update_post_meta( $post_id, '_node_ai_summary_generated_at', current_time( 'mysql' ) );
 
         if ( function_exists( 'node_ai_core' ) ) {
@@ -175,11 +178,7 @@ if ( ! function_exists( 'node_ai_ajax_generate_summary' ) ) {
             wp_send_json_error( array( 'message' => 'この記事を編集する権限がありません。' ) );
         }
 
-        $raw_content = (string) $post->post_content;
-        if ( function_exists( 'luna_frontier_strip_spoiler_blocks_from_raw' ) ) {
-            $raw_content = luna_frontier_strip_spoiler_blocks_from_raw( $raw_content );
-        }
-        $content = strip_shortcodes(strip_tags($raw_content));
+        $content = Luna_Public_Text::from_raw( $post->post_content );
         if (empty(trim($content))) {
             wp_send_json_error(['message' => '記事本文が空です。']);
         }
@@ -234,7 +233,7 @@ if ( ! function_exists( 'node_ai_ajax_generate_summary' ) ) {
                 node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $result->get_error_message() );
                 $payload = $result;
             } else {
-                $payload = node_ai_store_summary_result( $post_id, $result, get_current_user_id() );
+                $payload = node_ai_store_summary_result( $post_id, $result, get_current_user_id(), $post->post_content );
                 if ( is_wp_error( $payload ) ) {
                     node_ai_dispatch_connect_event( 'ai_failed', $post_id, 'summarize', $payload->get_error_message() );
                 }
@@ -308,7 +307,7 @@ if ( ! function_exists( 'node_ai_ajax_fact_check' ) ) {
             wp_send_json_error( array( 'message' => 'この記事を編集する権限がありません。' ) );
         }
 
-        $content = strip_shortcodes( strip_tags( $post->post_content ) );
+        $content = Luna_Public_Text::from_raw( $post->post_content );
         if ( empty( trim( $content ) ) ) {
             wp_send_json_error( array( 'message' => '記事本文が空です。' ) );
         }
@@ -398,7 +397,7 @@ if ( ! function_exists( 'node_ai_ajax_proofread' ) ) {
             ? (string) wp_unslash( $_POST['content'] )
             : (string) $post->post_content;
 
-        $content = trim( strip_shortcodes( wp_strip_all_tags( $content ) ) );
+        $content = Luna_Public_Text::from_raw( $content );
         if ( '' === $content ) {
             wp_send_json_error( array( 'message' => '記事本文が空です。' ) );
         }

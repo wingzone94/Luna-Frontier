@@ -85,6 +85,7 @@ if ($related_query->have_posts()) :
                         </div>
                     <?php endif; ?>
                     <div class="m3-related-card__content">
+                        <?php do_action( 'luminous_article_card_notice', get_the_ID() ); ?>
                         <h3 class="m3-related-card__title"><?php the_title(); ?></h3>
                     </div>
                 </a>

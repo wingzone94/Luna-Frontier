@@ -3,7 +3,7 @@ Contributors: luminouscore
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPL-2.0-or-later
 
 WordPressプラグイン「Luna interactive」。ブロック名は「グラフ」です。
@@ -58,6 +58,10 @@ Node 1.4.0には同梱されています。単独版が有効な場合は単独�
 Chart.js 4.4.3 (MIT、編集画面のプレビューと公開グラフ用) / SheetJS CE 0.20.3 (Apache-2.0)
 ライブラリを同梱し、通常の閲覧・編集で外部CDNへ接続しません。
 著作権・ライセンスは assets/vendor/ 内を参照してください。
+
+== 1.5.1 ==
+「あわせて読みたい」の配色計算を調整し、WebKitで記事が表示できなくなる問題を修正しました。
+既存の単体版を有効化している場合は、プラグインをバックアップし、管理画面から luna-interactive.zip を上書きインストールしてください。テーマ更新後も単体版が優先されます。更新後は「あわせて読みたい」ブロックを確認してください。切り戻す場合は保存した旧版で上書きしてください。
 
 == 1.5.0 ==
 ・縦軸の自動最大値にniceCeilingを導入し、目盛りの端数を解消。最大値を明示設定した場合は従来どおり不変。

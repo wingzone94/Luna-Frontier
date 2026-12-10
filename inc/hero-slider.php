@@ -271,6 +271,13 @@ function lf_hero_slider_get_slides(): array {
 					$thumb_attr['fetchpriority'] = 'high';
 					$priority_assigned           = true;
 				}
+				$large_image = wp_get_attachment_image_src( $thumb_id, 'large' );
+				if ( is_array( $large_image ) && $large_image[2] > 0 ) {
+					$aspect_ratio = $large_image[1] / $large_image[2];
+					if ( $aspect_ratio >= 1.75 && $aspect_ratio <= 1.8 ) {
+						$thumb_attr['class'] .= ' lf-hero-slide__image--widescreen';
+					}
+				}
 				$image_html = get_the_post_thumbnail( $post_id, 'large', $thumb_attr );
 				$image_src  = wp_get_attachment_image_src( $thumb_id, 'medium' );
 				$image_url  = is_array( $image_src ) ? (string) $image_src[0] : '';

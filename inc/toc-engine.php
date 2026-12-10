@@ -33,7 +33,133 @@ function node_extract_heading_id_from_attr( $attr ) {
 }
 
 function node_normalize_toc_heading_text( $html ) {
+    $html = (string) $html;
+    if ( function_exists( 'luminous_strip_spoiler_disclosure' ) ) {
+        $html = luminous_strip_spoiler_disclosure( $html );
+    }
     return trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( strip_shortcodes( $html ) ) ) );
+}
+
+function node_spoiler_shortcode_spans( string $html ): array {
+    $spans = array();
+    $at    = 0;
+    while ( preg_match( '/(?<!\[)\[spoiler\b[^\[\]]*\]/', $html, $open, PREG_OFFSET_CAPTURE, $at ) ) {
+        $start  = $open[0][1];
+        $cursor = $start + strlen( $open[0][0] );
+        $depth  = 1;
+        $found  = false;
+        while ( $depth > 0 && preg_match( '/\[(\/)?spoiler\b[^\[\]]*\]/', $html, $next, PREG_OFFSET_CAPTURE, $cursor ) ) {
+            $cursor = $next[0][1] + strlen( $next[0][0] );
+            $depth += empty( $next[1][0] ) ? 1 : -1;
+            if ( 0 === $depth ) {
+                $spans[] = array( $start, $cursor );
+                $found   = true;
+            }
+        }
+        $at = $found ? $cursor : $start + strlen( $open[0][0] );
+    }
+    return $spans;
+}
+
+function node_html_spoiler_element_spans( string $html ): array {
+    if ( ! str_contains( $html, 'node-spoiler' ) && ! str_contains( $html, 'wp-block-node-spoiler' ) ) {
+        return array();
+    }
+    if ( ! class_exists( 'Luminous_Spoiler_Tags' ) && defined( 'LUMINOUS_INTER_DIR' ) ) {
+        require_once LUMINOUS_INTER_DIR . 'includes/spoiler.php';
+    }
+    if ( ! class_exists( 'Luminous_Spoiler_Tags' ) ) {
+        return array();
+    }
+
+    $tags  = new Luminous_Spoiler_Tags( $html );
+    $stack = array();
+    $spans = array();
+    while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+        $tag = $tags->get_tag();
+        $root = ! $tags->is_tag_closer() && (
+            ( 'DETAILS' === $tag && $tags->has_class( 'wp-block-node-spoiler' ) )
+            || ( 'SPAN' === $tag && ( $tags->has_class( 'node-spoiler' ) || $tags->has_class( 'node-spoiler__content' ) || $tags->has_class( 'node-spoiler-inline' ) ) )
+        );
+        if ( $root ) {
+            list( $start, $length ) = $tags->current_span();
+            $stack[] = array( 'tag' => $tag, 'start' => $start, 'depth' => 0 );
+            continue;
+        }
+        if ( ! $stack || $stack[ count( $stack ) - 1 ]['tag'] !== $tag ) {
+            continue;
+        }
+        if ( ! $tags->is_tag_closer() ) {
+            $stack[ count( $stack ) - 1 ]['depth']++;
+            continue;
+        }
+        if ( $stack[ count( $stack ) - 1 ]['depth'] > 0 ) {
+            $stack[ count( $stack ) - 1 ]['depth']--;
+            continue;
+        }
+        list( $close, $length ) = $tags->current_span();
+        $frame = array_pop( $stack );
+        $spans[] = array( $frame['start'], $close + $length );
+    }
+    return $spans;
+}
+
+function node_offset_in_spans( int $offset, array $spans ): bool {
+    foreach ( $spans as $span ) {
+        if ( $offset >= $span[0] && $offset < $span[1] ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function node_mark_shortcode_spoiler_headings( string $html ): string {
+    $spans = node_spoiler_shortcode_spans( $html );
+    if ( ! $spans || ! preg_match_all( '/<(h[1-6])\b([^>]*)>/i', $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+        return $html;
+    }
+    $out    = '';
+    $cursor = 0;
+    foreach ( $matches as $match ) {
+        $tag = $match[0][0];
+        $pos = $match[0][1];
+        $out .= substr( $html, $cursor, $pos - $cursor );
+        if ( node_offset_in_spans( $pos, $spans ) && ! str_contains( $tag, 'data-node-toc-spoiler=' ) ) {
+            $tag = substr( $tag, 0, -1 ) . ' data-node-toc-spoiler="1">';
+        }
+        $out   .= $tag;
+        $cursor = $pos + strlen( $match[0][0] );
+    }
+    return $out . substr( $html, $cursor );
+}
+
+function node_heading_contains_spoiler( string $html ): bool {
+    return str_contains( $html, '[spoiler' )
+        || str_contains( $html, 'node-spoiler' )
+        || str_contains( $html, 'wp-block-node-spoiler' );
+}
+
+/**
+ * Public headings keep only their visible wording. A heading with no public
+ * wording, or one inside a spoiler, stays in the private index so later
+ * anchors do not move, but it is not exported.
+ *
+ * @return array{spoiler: bool, text: string}|null
+ */
+function node_toc_classify_heading( string $inner, string $attr, bool $inside_spoiler ): ?array {
+    if ( str_contains( $attr, 'm3-blogcard__title' ) ) {
+        return null;
+    }
+    $inside = $inside_spoiler || str_contains( $attr, 'data-node-toc-spoiler="1"' );
+    $text   = node_normalize_toc_heading_text( $inner );
+    $hidden = $inside || ( '' === $text && node_heading_contains_spoiler( $inner ) );
+    if ( '' === $text && ! $hidden ) {
+        return null;
+    }
+    return array(
+        'spoiler' => $hidden,
+        'text'    => $hidden ? '' : $text,
+    );
 }
 
 function node_create_toc_heading_id( $text, array &$used_ids ) {
@@ -56,7 +182,43 @@ function node_create_toc_heading_id( $text, array &$used_ids ) {
     return $id;
 }
 
-function node_get_article_toc_items( $post_id = null ) {
+/**
+ * Mark headings inside a spoiler on a temporary copy used only for TOC indexing.
+ * Track all details elements so an unrelated nested disclosure cannot end a
+ * surrounding spoiler early. The markers never appear in the published HTML.
+ */
+function node_mark_toc_spoiler_headings( string $html ): string {
+    if ( ! str_contains( $html, 'wp-block-node-spoiler' ) ) {
+        return $html;
+    }
+
+    $tags = new WP_HTML_Tag_Processor( $html );
+    $details = array();
+    $spoiler_depth = 0;
+
+    while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+        $tag = $tags->get_tag();
+        if ( 'DETAILS' === $tag ) {
+            if ( $tags->is_tag_closer() ) {
+                if ( array_pop( $details ) ) {
+                    $spoiler_depth--;
+                }
+            } else {
+                $is_spoiler = $tags->has_class( 'wp-block-node-spoiler' );
+                $details[] = $is_spoiler;
+                if ( $is_spoiler ) {
+                    $spoiler_depth++;
+                }
+            }
+        } elseif ( $spoiler_depth > 0 && ! $tags->is_tag_closer() && preg_match( '/^H[1-6]$/', $tag ) ) {
+            $tags->set_attribute( 'data-node-toc-spoiler', '1' );
+        }
+    }
+
+    return $tags->get_updated_html();
+}
+
+function node_get_article_heading_index( $post_id = null ) {
     $post_id = $post_id ? (int) $post_id : (int) get_the_ID();
     if ( ! $post_id ) {
         return array();
@@ -79,18 +241,21 @@ function node_get_article_toc_items( $post_id = null ) {
     $pattern  = '/<(h[1-6])\b([^>]*)>(.*?)<\/\1>/is';
 
     foreach ( $pages as $page_index => $page_content ) {
-        if ( ! preg_match_all( $pattern, $page_content, $matches, PREG_SET_ORDER ) ) {
+        if ( ! preg_match_all( $pattern, node_mark_toc_spoiler_headings( node_mark_shortcode_spoiler_headings( $page_content ) ), $matches, PREG_SET_ORDER ) ) {
             continue;
         }
 
         foreach ( $matches as $match ) {
-            $text = node_normalize_toc_heading_text( $match[3] );
-            if ( '' === $text ) {
+            $classified = node_toc_classify_heading( $match[3], $match[2], false );
+            if ( null === $classified ) {
                 continue;
             }
 
+            $is_spoiler  = $classified['spoiler'];
+            $text        = $classified['text'];
             $existing_id = node_extract_heading_id_from_attr( $match[2] );
-            $id          = $existing_id ? $existing_id : node_create_toc_heading_id( $text, $used_ids );
+            // Keep the heading's place in the private index without generating a fragment from spoiler text.
+            $id          = $existing_id ? $existing_id : node_create_toc_heading_id( $is_spoiler ? 'spoiler-heading' : $text, $used_ids );
 
             if ( $existing_id && ! in_array( $existing_id, $used_ids, true ) ) {
                 $used_ids[] = $existing_id;
@@ -99,8 +264,9 @@ function node_get_article_toc_items( $post_id = null ) {
             $items[] = array(
                 'id'    => $id,
                 'level' => strtolower( $match[1] ),
-                'text'  => $text,
+                'text'  => $is_spoiler ? '' : $text,
                 'page'  => $page_index + 1,
+                'spoiler' => $is_spoiler,
             );
         }
     }
@@ -108,6 +274,18 @@ function node_get_article_toc_items( $post_id = null ) {
     $cache[ $post_id ] = $items;
 
     return $cache[ $post_id ];
+}
+
+function node_get_article_toc_items( $post_id = null ) {
+    $items = array();
+    foreach ( node_get_article_heading_index( $post_id ) as $item ) {
+        if ( $item['spoiler'] ) {
+            continue;
+        }
+        unset( $item['spoiler'] );
+        $items[] = $item;
+    }
+    return $items;
 }
 
 function node_get_multipage_url( $page_number, $post_id = null ) {
@@ -154,7 +332,7 @@ function node_add_heading_ids( $content ) {
         return $content;
     }
 
-    $toc_items    = node_get_article_toc_items( get_the_ID() );
+    $toc_items    = node_get_article_heading_index( get_the_ID() );
     $current_page = node_get_current_multipage_number();
     $page_items   = array_values(
         array_filter(
@@ -167,34 +345,37 @@ function node_add_heading_ids( $content ) {
     $heading_index = 0;
     $used_ids      = array();
     $pattern       = '/<(h[1-6])\b([^>]*)>(.*?)<\/\1>/is';
+    $spans         = array_merge( node_spoiler_shortcode_spans( $content ), node_html_spoiler_element_spans( $content ) );
+    if ( ! preg_match_all( $pattern, $content, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+        return $content;
+    }
 
-    return preg_replace_callback(
-        $pattern,
-        static function ( $matches ) use ( &$heading_index, $page_items, &$used_ids ) {
-            // ブログカード等、本文フィルターが後から差し込む見出しは目次項目に含まれない。
-            // これらを見出しとして数えると $heading_index がずれ、著者の見出しへ誤ったIDが付与される
-            // （さらにID重複も起きる）ため、目次収集と同じ生 post_content 由来の見出しだけを対象にする。
-            if ( str_contains( $matches[2], 'm3-blogcard__title' ) ) {
-                return $matches[0];
-            }
+    $output = '';
+    $cursor = 0;
+    foreach ( $matches as $match ) {
+        $full = $match[0][0];
+        $pos  = $match[0][1];
+        $output .= substr( $content, $cursor, $pos - $cursor );
+        $cursor  = $pos + strlen( $full );
+        // ブログカード等、本文フィルターが後から差し込む見出しは目次項目に含まれない。
+        $classified = node_toc_classify_heading( $match[3][0], $match[2][0], node_offset_in_spans( $pos, $spans ) );
+        if ( null === $classified ) {
+            $output .= $full;
+            continue;
+        }
 
-            $text = node_normalize_toc_heading_text( $matches[3] );
-            if ( '' === $text ) {
-                return $matches[0];
-            }
+        $toc_item = $page_items[ $heading_index ] ?? null;
+        $heading_index++;
 
-            $toc_item = $page_items[ $heading_index ] ?? null;
-            $heading_index++;
+        if ( node_extract_heading_id_from_attr( $match[2][0] ) ) {
+            $output .= $full;
+            continue;
+        }
 
-            if ( node_extract_heading_id_from_attr( $matches[2] ) ) {
-                return $matches[0];
-            }
+        $id = $toc_item['id'] ?? node_create_toc_heading_id( $classified['spoiler'] ? 'spoiler-heading' : $classified['text'], $used_ids );
+        $output .= '<' . $match[1][0] . $match[2][0] . ' id="' . esc_attr( $id ) . '">' . $match[3][0] . '</' . $match[1][0] . '>';
+    }
 
-            $id = $toc_item['id'] ?? node_create_toc_heading_id( $text, $used_ids );
-
-            return '<' . $matches[1] . $matches[2] . ' id="' . esc_attr( $id ) . '">' . $matches[3] . '</' . $matches[1] . '>';
-        },
-        $content
-    );
+    return $output . substr( $content, $cursor );
 }
 add_filter( 'the_content', 'node_add_heading_ids', 15 );
