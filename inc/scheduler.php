@@ -17,7 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * サイト訪問時や管理画面操作時に、公開時間を過ぎている予約投稿を強制的に公開します。
  */
 function node_check_missed_schedules() {
-    if ( wp_doing_ajax() || wp_is_json_request() ) {
+    if ( ( defined( 'WP_CLI' ) && WP_CLI )
+        || ( defined( 'LUNA_SPOTLIGHT_MIGRATION_FREEZE' ) && true === LUNA_SPOTLIGHT_MIGRATION_FREEZE )
+        || wp_doing_ajax() || wp_is_json_request() ) {
         return;
     }
 

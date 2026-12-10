@@ -27,6 +27,10 @@ final class SpotlightMigration {
 			if ( ! in_array( wp_get_environment_type(), array( 'production', 'staging' ), true ) || ! empty( $args['refresh-snapshot'] ) ) {
 				self::fail( 'SPOTLIGHT approval: invalid protected environment or snapshot refresh.' );
 			}
+			if ( ! defined( 'LUNA_SPOTLIGHT_MIGRATION_FREEZE' ) || true !== LUNA_SPOTLIGHT_MIGRATION_FREEZE
+				|| ! defined( 'DISABLE_WP_CRON' ) || true !== DISABLE_WP_CRON ) {
+				self::fail( 'SPOTLIGHT approval: freeze scheduling before applying a protected migration.' );
+			}
 		} elseif ( isset( $args['approval'] ) ) {
 			self::fail( 'Protected approvals cannot be used on a rehearsal site.' );
 		}
