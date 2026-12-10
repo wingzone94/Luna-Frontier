@@ -38,7 +38,7 @@ body.lf-theme .lf-home__news-grid { display: grid; grid-template-columns: repeat
 body.lf-theme .lf-home__news { margin-bottom: 24px; }
 
 /* Leave the fixed action a separate lane at the edge of the news grid. */
-@media (max-width: 1499px) {
+@media (min-width: 1001px) and (max-width: 1499px) {
 	body.lf-theme:has(#m3-back-to-top) .lf-home__news-grid {
 		margin-inline-end: max(0px, 80px - clamp(16px, 4vw, 56px));
 	}
