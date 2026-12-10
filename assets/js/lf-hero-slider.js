@@ -82,6 +82,8 @@
     const slideOffset = (i) => offset(slides[i]);
 
     const goTo = (nextIndex, { instant = false } = {}) => {
+      // Skip intervening slides for non-adjacent selections and interrupted transitions.
+      instant = instant || Math.abs(nextIndex - index) > 1 || pendingTarget !== null;
       index = clamp(nextIndex);
       pendingTarget = index;
       const behavior = instant || reduceMotion ? 'instant' : 'smooth';
@@ -240,7 +242,7 @@
         viewport.focus({ preventScroll: true });
       }
       pauseByUser();
-      goTo(target);
+      goTo(target, { instant: true });
     });
 
     root.addEventListener('focusin', (event) => {
