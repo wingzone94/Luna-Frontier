@@ -337,6 +337,46 @@ function lf_hero_slider_get_slides(): array {
 }
 
 /**
+ * Let the browser select the home carousel image only at desktop widths.
+ *
+ * @param string $html WordPress image markup.
+ * @return string Responsive image markup.
+ */
+function lf_hero_slider_desktop_image( string $html ): string {
+	// Keep this aligned with the carousel's existing 767px breakpoint.
+	$desktop   = 'not all and (max-width: 767px)';
+	$processor = new WP_HTML_Tag_Processor( $html );
+	$picture   = false;
+	while ( $processor->next_tag() ) {
+		$tag = $processor->get_tag();
+		if ( 'PICTURE' === $tag ) {
+			$picture = true;
+		} elseif ( 'SOURCE' === $tag ) {
+			$media = $processor->get_attribute( 'media' );
+			$processor->set_attribute( 'media', is_string( $media ) && '' !== $media
+				? '(width > 767px) and (' . $media . ')'
+				: $desktop );
+		} elseif ( 'IMG' === $tag ) {
+			$srcset = $processor->get_attribute( 'srcset' ) ?: $processor->get_attribute( 'src' );
+			$sizes  = $processor->get_attribute( 'sizes' );
+			if ( ! is_string( $srcset ) || '' === $srcset ) {
+				break;
+			}
+			$processor->remove_attribute( 'src' );
+			$processor->remove_attribute( 'srcset' );
+			$processor->remove_attribute( 'sizes' );
+			$source = '<source media="' . esc_attr( $desktop ) . '" srcset="' . esc_attr( $srcset ) . '"'
+				. ( is_string( $sizes ) && '' !== $sizes ? ' sizes="' . esc_attr( $sizes ) . '"' : '' ) . '>';
+			$html   = preg_replace_callback( '/<img(?=[\s\/>])/i', static function ( array $match ) use ( $source ): string {
+				return $source . $match[0];
+			}, $processor->get_updated_html(), 1 );
+			return $picture ? $html : '<picture>' . $html . '</picture>';
+		}
+	}
+	return $processor->get_updated_html();
+}
+
+/**
  * Register / enqueue isolated assets. Does not touch header scripts.
  */
 function lf_hero_slider_enqueue_assets(): void {

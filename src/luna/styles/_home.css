@@ -23,6 +23,9 @@ body.lf-theme[data-theme="dark"] .lf-home {
 	--lf-home-line: var(--lf-rule);
 	--lf-home-accent: var(--lf-brand-text);
 }
+@media (max-width: 767px) {
+	body.lf-theme .lf-home > [data-lf-hero-desktop-only] { display: none; }
+}
 body.lf-theme .lf-home :is(h2, h3, p, ul, ol) { margin: 0; }
 body.lf-theme .lf-home :is(ul, ol) { list-style: none; padding: 0; }
 body.lf-theme .lf-home a { color: inherit; text-decoration: none; }

@@ -96,7 +96,7 @@ get_header();
 ?>
 <main id="primary" class="site-main lf-home">
 	<h1 class="screen-reader-text"><?php echo esc_html( get_bloginfo( 'name' ) ); ?></h1>
-	<?php get_template_part( 'template-parts/hero-slider' ); ?>
+	<?php get_template_part( 'template-parts/hero-slider', null, array( 'desktop_only' => true ) ); ?>
 	<section class="lf-home__news" aria-labelledby="lf-news-title">
 		<div class="lf-home__section-head">
 			<h2 id="lf-news-title"><span class="material-symbols-outlined" data-icon="campaign" aria-hidden="true"></span><?php esc_html_e( '速報', 'node' ); ?></h2>
