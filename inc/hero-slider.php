@@ -316,7 +316,7 @@ function lf_hero_slider_get_slides(): array {
 				'title'         => $title,
 				'title_size'    => lf_hero_slider_get_title_size( $title ),
 				'excerpt'       => $excerpt,
-				'date'          => get_the_date( 'Y.m.d', $post_id ),
+				'date'          => get_the_date( '', $post_id ),
 				'datetime'      => get_the_date( DATE_W3C, $post_id ),
 				'category_name' => $category_name,
 				'category_html' => $category_html,

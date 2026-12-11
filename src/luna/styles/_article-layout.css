@@ -246,6 +246,25 @@ body.lf-theme.single-post :is(.m3-article, .lf-comments-layout) {
 	--lf-reading-columns: minmax(0, 1fr) var(--lf-reading-aside-width);
 }
 
+/* Avoid stacking article padding, related-post margins and the comments inset. */
+body.lf-theme.single-post .m3-article:has(+ .m3-related-posts) {
+	padding-block-end: 0;
+}
+
+body.lf-theme.single-post .m3-related-posts--simple {
+	margin-block-start: var(--lf-space-l);
+	padding-block-start: var(--lf-space-l);
+}
+
+body.lf-theme.single-post .m3-article:has(> .lf-related-spotlights) + .m3-related-posts {
+	margin-block-start: 0;
+}
+
+body.lf-theme.single-post .lf-comments-layout > .m3-comments-section {
+	margin-block-start: var(--lf-space-l);
+	padding-block-start: var(--lf-space-l);
+}
+
 /* Keep exactly the width of the original reading track when the aside is absent. */
 body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)),
 body.lf-theme.single-post .m3-article:not(:has(.lf-reading-aside)) ~ .lf-comments-layout {
