@@ -144,6 +144,15 @@ def rehearse_approval(site, wp, command, check_http, engine):
         sign(grant, payload, role)
         return "--approval=" + str(grant)
 
+    command("stage", approval("stage", 16), error="freeze scheduling")
+    wp("config", "set", "LUNA_SPOTLIGHT_MIGRATION_FREEZE", "true", "--raw")
+    wp("config", "set", "DISABLE_WP_CRON", "false", "--raw")
+    command("stage", approval("stage", 17), error="freeze scheduling")
+    wp("config", "set", "DISABLE_WP_CRON", "true", "--raw")
+    # A protected snapshot must stay stable even if a health check renders the front end.
+    check_http(False, IDS)
+    assert fingerprint()["state"] == before
+
     command("stage", approval("stage", 1, expires_at=0), error="expired")
     command("stage", approval("stage", 2, target=dict(target, prefix="wrong_")), error="differs")
     command("stage", approval("stage", 3, release_sha="0" * 40), error="differs")
@@ -184,6 +193,7 @@ def rehearse_approval(site, wp, command, check_http, engine):
         "begin", "stopped",
     ] + ["begin", "ready", "committed"] * 4
     wp("config", "delete", "LUNA_SPOTLIGHT_APPROVAL_POLICY")
+    wp("config", "delete", "LUNA_SPOTLIGHT_MIGRATION_FREEZE")
     wp("config", "set", "WP_ENVIRONMENT_TYPE", "development")
     command("rollback")
     print("Signed protected stage, activation, rollback and retry gates checked")
@@ -355,6 +365,10 @@ def rehearse(site, base):
     """
         % (IDS + [4553], json.dumps(SLUGS + ["unpublished"])),
     )
+    wp("eval", "delete_option('node_missed_schedule_lock');")
+    command("audit")
+    assert wp("eval", "echo (int)(false === get_option('node_missed_schedule_lock'));") == "1"
+
     initial = state()
     assert initial[-1][1] != "publish"
     assert check_http(False, IDS)

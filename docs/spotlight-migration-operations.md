@@ -53,7 +53,7 @@ wp_live luna spotlight verify
 wp_live luna spotlight audit --approval-state
 ```
 
-`dry-run` は独立した操作名ではない。隔離 local/development では従来どおり `stage`、`activate`、`rollback` を使い、意図的に旧ソースを変更した場合のみ `--refresh-snapshot` を使用する。保護環境の `--refresh-snapshot` は拒否する。操作はMySQLの排他ロック下で行い、外部オブジェクトキャッシュを無効にした専用WP-CLIプロセスとInnoDBを使用する。保護環境の全操作と公開フラグ変更は独立トランザクションを要求する。切断後にDB操作を自動再送しない。
+`dry-run` は独立した操作名ではない。隔離 local/development では従来どおり `stage`、`activate`、`rollback` を使い、意図的に旧ソースを変更した場合のみ `--refresh-snapshot` を使用する。保護環境の `--refresh-snapshot` は拒否する。保護環境では最終バックアップ取得前に `LUNA_SPOTLIGHT_MIGRATION_FREEZE` と `DISABLE_WP_CRON` を真に設定する。これでテーマ独自の予約公開補完とWordPressによるcron起動を止める。外部スケジューラーや直接のcronエンドポイント、外部投稿キューも別途止める。独立したCLIプロセスで状態ハッシュが一致することを確認してから署名する。公開再開後に設定を復旧し、予約キューを照合する。操作はMySQLの排他ロック下で行い、外部オブジェクトキャッシュを無効にした専用WP-CLIプロセスとInnoDBを使用する。保護環境の全操作と公開フラグ変更は独立トランザクションを要求する。切断後にDB操作を自動再送しない。
 
 ## 当日の開始・終了チェック
 
