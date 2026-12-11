@@ -198,6 +198,43 @@ def rehearse_approval(site, wp, command, check_http, engine):
     command("rollback")
     print("Signed protected stage, activation, rollback and retry gates checked")
 
+    witness = ["php", str(ROOT / "scripts/spotlight-witness.php")]
+    operator = files / "operator"
+    key = subprocess.check_output(witness + ["init", str(operator)], text=True).strip()
+    mirror = files / "mirror"
+    mirror.touch()
+    policy.update(witness_key=key, ledger=str(mirror))
+    wp("config", "set", "WP_ENVIRONMENT_TYPE", "staging")
+    wp("config", "set", "LUNA_SPOTLIGHT_MIGRATION_FREEZE", "true", "--raw")
+    wp("config", "set", "LUNA_SPOTLIGHT_APPROVAL_POLICY",
+       "json_decode(base64_decode('" + base64.b64encode(json.dumps(policy).encode()).decode() + "'),true)", "--raw")
+
+    def witnessed(operation, number, fail=False, **options):
+        flag = approval(operation, number, witness_key=key, **options)
+        result = subprocess.run(witness + ["run", str(operator), str(grant),
+            os.getenv("WP_CLI_BIN", "wp"), "--path=" + str(site), "luna", "spotlight", operation, flag],
+            text=True, capture_output=True, timeout=45)
+        assert bool(result.returncode) == fail, result.stderr
+        if not fail:
+            assert mirror.read_bytes() == (operator / "events.jsonl").read_bytes()
+
+    witnessed("stage", 20)
+    witnessed("stage", 20, fail=True)
+    saved = mirror.read_bytes()
+    for altered in (b"", saved.splitlines(keepends=True)[0], saved.replace(b"ready", b"bogus")):
+        mirror.write_bytes(altered)
+        witnessed("activate", 21, fail=True)
+        assert fingerprint()["state"] == before
+    mirror.write_bytes(saved)
+    witnessed("activate", 22)
+    assert fingerprint()["state"] == active
+    witnessed("rollback", 23, role=1, activation_id=f"{22:032x}")
+    assert fingerprint()["state"] == before
+    wp("config", "delete", "LUNA_SPOTLIGHT_APPROVAL_POLICY")
+    wp("config", "delete", "LUNA_SPOTLIGHT_MIGRATION_FREEZE")
+    wp("config", "set", "WP_ENVIRONMENT_TYPE", "development")
+    print("External ledger replay, deletion, truncation, tampering and rollback checked")
+
 
 def rehearse(site, base):
     def wp(*args, error=None):

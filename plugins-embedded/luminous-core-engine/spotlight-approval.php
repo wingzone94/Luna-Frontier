@@ -152,6 +152,13 @@ final class SpotlightApproval {
 			'backup or independent restoration evidence differs.'
 		);
 
+		$witness = $policy['witness_key'] ?? '';
+		self::require( $witness === ( $grant['witness_key'] ?? '' ), 'external witness differs from signed grant.' );
+		if ( '' !== $witness ) {
+			$public = base64_decode( $witness, true );
+			self::require( is_string( $public ) && SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES === strlen( $public )
+				&& ! in_array( $public, $keys, true ), 'invalid external witness key.' );
+		}
 		$ledger = fopen( self::file( $policy['ledger'] ), 'a+b' );
 		self::require( is_resource( $ledger ) && flock( $ledger, LOCK_EX | LOCK_NB ), 'audit ledger unavailable or busy.' );
 		$context = array(
@@ -165,13 +172,17 @@ final class SpotlightApproval {
 			'receipt_sha256' => $receipt_hash,
 			'signer_sha256' => hash( 'sha256', base64_decode( $key ) ),
 		);
-		$authorization = new self( $ledger, $context, $grant['after_sha256'] );
+		$authorization = new self( $ledger, $context, $grant['after_sha256'], $witness );
 		$activation_found = false;
 		rewind( $ledger );
 		while ( false !== ( $line = fgets( $ledger, 4096 ) ) ) {
 			self::require( str_ends_with( $line, "\n" ), 'audit record is incomplete.' );
 			$entry = json_decode( $line, true, 8, JSON_THROW_ON_ERROR );
 			self::require( isset( $entry['id'], $entry['event'], $entry['operation'] ), 'invalid audit record.' );
+			if ( '' !== $witness ) {
+				self::require( $authorization->previous === ( $entry['previous'] ?? null ), 'broken external audit chain.' );
+				$authorization->previous = hash( 'sha256', $line );
+			}
 			self::require( $id !== $entry['id'], 'operation ID already consumed.' );
 			if ( $is_rollback && 'begin' === $entry['event'] ) {
 				self::require( $activation !== ( $entry['activation_id'] ?? '' ), 'rollback for this activation already attempted.' );
@@ -186,7 +197,23 @@ final class SpotlightApproval {
 		return $authorization;
 	}
 
-	private function __construct( private $ledger, private array $context, private string $after ) {}
+	private string $previous = '';
+
+	private function __construct( private $ledger, private array $context, private string $after, private string $witness ) {}
+
+	/** The operator must durably record this exact event before a write or commit can proceed. */
+	private function acknowledge( string $line ): void {
+		$request = 'spotlight-v1 ' . bin2hex( random_bytes( 32 ) ) . ' ' . base64_encode( $line );
+		self::require( false !== fwrite( STDOUT, $request . "\n" ) && fflush( STDOUT ), 'external witness unavailable.' );
+		$read = array( STDIN );
+		$write = $except = null;
+		self::require( 1 === stream_select( $read, $write, $except, 20 ), 'external witness timeout.' );
+		$reply = fgets( STDIN, 128 );
+		$signature = base64_decode( trim( (string) $reply ), true );
+		self::require( is_string( $signature ) && SODIUM_CRYPTO_SIGN_BYTES === strlen( $signature )
+			&& sodium_crypto_sign_verify_detached( $signature, $request, base64_decode( $this->witness, true ) ),
+			'external witness rejected event.' );
+	}
 
 	public function __destruct() {
 		fclose( $this->ledger );
@@ -198,7 +225,15 @@ final class SpotlightApproval {
 	}
 
 	public function record( string $event ): void {
-		$line = json_encode( $this->context + array( 'event' => $event, 'at' => gmdate( 'c' ) ), JSON_THROW_ON_ERROR ) . "\n";
+		$entry = $this->context + array( 'event' => $event, 'at' => gmdate( 'c' ) );
+		if ( '' !== $this->witness ) {
+			$entry['previous'] = $this->previous;
+		}
+		$line = json_encode( $entry, JSON_THROW_ON_ERROR ) . "\n";
+		if ( '' !== $this->witness ) {
+			$this->acknowledge( $line );
+			$this->previous = hash( 'sha256', $line );
+		}
 		self::require( strlen( $line ) === fwrite( $this->ledger, $line ) && fflush( $this->ledger ) && fsync( $this->ledger ), 'could not persist audit event.' );
 	}
 }
