@@ -51,34 +51,83 @@ body.lf-theme .lf-topic-archive .m3-card__visual img {
 	object-fit: cover;
 }
 
-/* Keep the count and article badges beside the category links when the card has room. */
+/* Keep the count visible and shrink only category names within their own boxes. */
+body.lf-theme .m3-card .m3-card__category-container {
+	inline-size: 100%;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+body.lf-theme .m3-card .m3-article__category-group.is-card {
+	display: flex;
+	flex-wrap: nowrap;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	gap: 4px;
+}
+
+body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category {
+	display: block;
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-inline: .5em;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Long bilingual names can use a second line without pushing neighbouring pills. */
+body.lf-theme .m3-card .m3-article__category-group.is-card .m3-label--category[data-lf-long-label],
+body.lf-theme .lf-home-story .lf-home-story__category[data-lf-long-label] {
+	inline-size: fit-content;
+	max-inline-size: min(100%, 18em);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-kerning: normal;
+	letter-spacing: -.02em;
+	white-space: normal;
+	text-wrap: balance;
+	text-align: center;
+	word-break: keep-all;
+	line-break: strict;
+	overflow-wrap: break-word;
+	line-height: 1.25;
+	padding-block: 4px;
+	border-radius: 12px;
+}
+
+body.lf-theme .m3-card .is-card .m3-label--category-more {
+	flex: none;
+}
+
 @container lf-card (min-width: 16rem) {
-	body.lf-theme .lf-topic-archive .m3-card__topline {
+	body.lf-theme .m3-card .m3-card__topline {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) fit-content(35%);
 		align-items: start;
 		align-content: start;
-		min-block-size: calc(2 * 0.75rem * 1.2 + 12px);
+		min-block-size: calc(2 * (0.75rem * 1.2 + 12px) + 4px);
 	}
 
-	body.lf-theme .lf-topic-archive .m3-article__category-group.is-card {
+	body.lf-theme .m3-card .m3-article__category-group.is-card {
 		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(0, auto);
-		min-inline-size: 0;
+		inline-size: 100%;
+		grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
+		justify-content: start;
+		justify-items: start;
 		max-block-size: none;
 	}
 
-	/* The renderer emits up to three links, then the count for any remaining terms. */
-	body.lf-theme .lf-topic-archive .is-card:has(> .m3-label--category-more) {
-		grid-template-columns: repeat(3, minmax(0, auto)) max-content;
+	/* Reserve the same first row in grids that contain a long primary name. */
+	body.lf-theme :is(.m3-post-grid__container, .lf-topic-archive__grid, .l-card-grid__items):has([data-lf-long-label]) .m3-card .m3-article__category-group.is-card {
+		grid-template-rows: minmax(calc(2 * 1.25 * .75rem + 8px), auto) auto;
+		align-items: start;
 	}
 
-	body.lf-theme .lf-topic-archive .is-card .m3-label--category {
-		min-inline-size: 0;
-		padding-inline: 0.5em;
-		white-space: nowrap;
-		overflow-wrap: normal;
+	body.lf-theme .m3-card .is-card .m3-label--category:first-child {
+		grid-column: 1 / -1;
 	}
 }
 
