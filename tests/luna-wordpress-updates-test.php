@@ -102,4 +102,27 @@ class Luna_WordPress_Updates_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->plugin_update( '1.7.1' ) );
 		$this->assertSame( array( self::API, self::DOWNLOAD . 'luna-release.json' ), $this->requests );
 	}
+	public function test_companion_release_requires_expected_asset_and_checksum(): void {
+		$file = 'luna-interactive/luna-interactive.php';
+		$package = self::DOWNLOAD . 'luna-interactive.zip';
+		$release = array(
+			'tag_name' => self::TAG,
+			'assets' => array( array( 'name' => 'luna-interactive.zip', 'browser_download_url' => $package ) ),
+		);
+		$valid = array(
+			'asset' => 'luna-interactive.zip',
+			'version' => '1.5.2',
+			'sha256' => str_repeat( 'a', 64 ),
+			'package' => 'https://example.org/not-a-release.zip',
+		);
+		$entry = node_luna_plugin_release_entry( $file, $release, array( 'plugins' => array( $file => $valid ) ) );
+		$this->assertSame( $package, $entry['package'] );
+
+		foreach ( array( 'asset' => 'luna.zip', 'sha256' => 'invalid', 'version' => '1.5.2-rc.1' ) as $key => $value ) {
+			$metadata = array( 'plugins' => array( $file => array_replace( $valid, array( $key => $value ) ) ) );
+			$this->assertNull( node_luna_plugin_release_entry( $file, $release, $metadata ) );
+		}
+		$release['assets'][0]['browser_download_url'] = $valid['package'];
+		$this->assertNull( node_luna_plugin_release_entry( $file, $release, array( 'plugins' => array( $file => $valid ) ) ) );
+	}
 }

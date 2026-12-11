@@ -146,6 +146,9 @@ foreach ( $embedded_plugins as $plugin_file => $init_func ) {
 	}
 }
 
+require_once NODE_THEME_DIR . '/inc/luna-plugin-updates.php';
+node_luna_register_plugin_updates( array_merge( array_keys( $embedded_plugins ), array( 'luna-interactive/luna-interactive.php' ) ) );
+
 // Luna Interactive は単独版を優先し、未導入時だけ同梱版を読み込む。
 if (
 	! function_exists( 'luna_interactive_register_block' )

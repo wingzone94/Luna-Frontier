@@ -103,7 +103,7 @@ class Luna_Release_Package_Test extends WP_UnitTestCase {
 
 	public function test_standalone_plugin_archives_keep_slug_and_expected_header(): void {
 		$archives = glob( $this->repo_dir() . '/production_plugins/*.zip' ) ?: [];
-		$this->assertCount( 11, $archives );
+		$this->assertCount( 13, $archives );
 		foreach ( $archives as $archive ) {
 			$zip = new ZipArchive();
 			$this->assertTrue( true === $zip->open( $archive ), 'ZIPを開けません: ' . basename( $archive ) );
@@ -132,7 +132,7 @@ class Luna_Release_Package_Test extends WP_UnitTestCase {
 	/** 単体配布プラグイン ZIP の全ファイルが plugins-embedded/ の正本ソースと SHA-256 完全一致すること。 */
 	public function test_standalone_plugin_archives_match_embedded_source_sha256(): void {
 		$archives = glob( $this->repo_dir() . '/production_plugins/*.zip' ) ?: [];
-		$this->assertCount( 11, $archives );
+		$this->assertCount( 13, $archives );
 
 		foreach ( $archives as $archive ) {
 			$slug       = pathinfo( $archive, PATHINFO_FILENAME );
