@@ -308,14 +308,29 @@ body.lf-theme .m3-card:hover .m3-card__title a {
 	color: var(--lf-brand-text);
 }
 
-/* アイキャッチなし。各カードの画像枠に既存の文書アイコンを表示する。 */
+/* 画像の到着前も枠の寸法を確保し、画像なしの文書アイコンと区別する。 */
+body.lf-theme:is(.archive, .search) .m3-card__image-link {
+	aspect-ratio: 16 / 9;
+	background: linear-gradient(110deg, var(--lf-paper-sunken) 25%, var(--lf-rule) 50%, var(--lf-paper-sunken) 75%);
+}
+
+body.lf-theme:is(.archive, .search) .m3-card__visual .m3-card__image {
+	block-size: 100%;
+	object-fit: contain;
+	transform: none;
+}
+
+/* 画像なしの共通面はテーマの明暗に追従する。 */
 body.lf-theme :is(.lf-post-placeholder, .lf-home-story .lf-home-story__placeholder) {
 	display: grid;
 	place-items: center;
 	inline-size: 100%;
 	block-size: 100%;
-	background: var(--lf-paper-sunken);
-	color: var(--lf-on-surface-muted);
+	background-color: var(--lf-paper-sunken);
+	background-image:
+		radial-gradient(ellipse at 90% 10%, color-mix(in srgb, var(--lf-brand) 23%, transparent), transparent 65%),
+		linear-gradient(145deg, var(--lf-paper), var(--lf-paper-sunken));
+	color: var(--lf-on-surface-secondary);
 	font-size: 2.25rem;
 }
 

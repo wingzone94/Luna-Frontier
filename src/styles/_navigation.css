@@ -235,13 +235,13 @@
     border: 1px solid var(--md-sys-color-outline-variant);
 }
 
-/* Eyecatch lettering sits at the top. Keep the 16:9 cover frame and anchor it to that edge. */
+/* Keep lettering at both edges visible in the navigation frame. */
 .m3-elevated-nav-card__bg {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
-    object-fit: cover;
-    object-position: center top;
+    object-fit: contain;
+    background: var(--md-sys-color-surface-container);
 }
 
 .m3-elevated-nav-card__bg.lf-post-placeholder-frame {
