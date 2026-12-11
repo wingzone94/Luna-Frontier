@@ -192,7 +192,7 @@ body.lf-theme .m3-article__body h2:not(:where(.m3-notice *))::before {
  */
 body.lf-theme :is(
 	.lf-article-header__title,
-	.m3-article__body :is(h1, h2, h3, h4, p, li, dd):not(:where(pre *, .m3-notice *)),
+	.m3-article__body :is(h1, h2, h3, h4, h5, h6, p, li, dd):not(:where(pre *, .m3-notice *)),
 	.m3-card__title,
 	.c-card__title,
 	.m3-related-card__title,
@@ -204,6 +204,7 @@ body.lf-theme :is(
 	.lf-hero-thumb__label,
 	.lf-topic-nav__label,
 	.lf-toc__link,
+	.m3-toc-link,
 	.m3-elevated-nav-card__title,
 	.m3-game-card__body :is(h4, p),
 	.m3-blogcard__title,
@@ -216,6 +217,14 @@ body.lf-theme :is(
 	text-wrap: pretty;
 }
 
+/* Optional word boundaries are inserted only for Japanese headings and links. */
+html:lang(ja) body.lf-theme .lf-phrase-text:lang(ja) {
+	word-break: keep-all;
+	overflow-wrap: break-word;
+	line-break: strict;
+	text-wrap: balance;
+}
+
 /* 記事・一覧のカテゴリグループではピルごと次の行へ送る。 */
 body.lf-theme .m3-label--category {
 	white-space: nowrap;
@@ -224,7 +233,7 @@ body.lf-theme .m3-label--category {
 	max-inline-size: 100%;
 }
 
-body.lf-theme :is(.lf-heading-toc .lf-toc__link, .m3-elevated-nav-card__title):lang(ja) {
+body.lf-theme :is(.lf-toc__link, .m3-toc-link, .m3-elevated-nav-card__title, .lf-hero-thumb__label, .lf-hero-slide__title, .lf-article-header__title):lang(ja) {
 	text-wrap: balance;
 }
 

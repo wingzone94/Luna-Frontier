@@ -667,7 +667,7 @@ function node_blogcard_markup( array $ogp, string $url ): string {
 						) );
 					?></span><span class="m3-blogcard__countdown" data-publish-at="<?php echo esc_attr( (string) $ogp['publish_at'] ); ?>"><?php echo esc_html( node_blogcard_countdown( (int) $ogp['publish_at'] ) ); ?></span></p>
 					<?php elseif ( ! empty( $ogp['description'] ) ) : ?>
-						<p class="m3-blogcard__description"><?php echo esc_html( wp_trim_words( $ogp['description'], 40 ) ); ?></p>
+						<p class="m3-blogcard__description"><?php echo esc_html( node_trim_card_excerpt( wp_strip_all_tags( $ogp['description'] ), 100 ) ); ?></p>
 					<?php endif; ?>
 					<div class="m3-blogcard__footer">
 						<span class="m3-blogcard__source">

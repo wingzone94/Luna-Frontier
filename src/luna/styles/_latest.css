@@ -294,6 +294,14 @@ body.lf-theme .m3-card__title {
 	overflow: hidden;
 }
 
+/* 一覧の見出しは全文を表示し、カードの高さはグリッド行に合わせる。 */
+body.lf-theme:is(.archive, .search) .m3-card .m3-card__title {
+	display: block;
+	-webkit-line-clamp: unset;
+	max-block-size: none;
+	overflow: visible;
+}
+
 body.lf-theme :is(.l-card-grid__items--featured, .m3-post-grid__container--featured) > .m3-card .m3-card__title {
 	min-block-size: calc(3 * 1.4em);
 }

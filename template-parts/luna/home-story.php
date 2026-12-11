@@ -17,6 +17,9 @@ if ( 'popular' !== $lf_variant ) {
 	$lf_excerpt = function_exists( 'node_get_clean_excerpt' )
 		? node_get_clean_excerpt( $lf_story, 160 )
 		: wp_strip_all_tags( strip_shortcodes( get_the_excerpt( $lf_story ) ) );
+	if ( 'news' === $lf_variant && preg_match( '/[ぁ-んァ-ヶ一-龠ー]$/u', $lf_excerpt ) ) {
+		$lf_excerpt .= '。';
+	}
 }
 $lf_category = $lf_terms ? node_render_category_label(
 	$lf_terms[0],
