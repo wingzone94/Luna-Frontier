@@ -17,6 +17,10 @@ const NODE_HOT_VIEW_META_PREFIX        = '_node_hot_views_';
 const NODE_HOT_PERIOD_DAYS             = 7;
 const NODE_HOT_RETENTION_DAYS          = 30;
 const NODE_HOT_SCORE_RECALC_TTL        = 300;
+const NODE_HOT_VIEW_DEDUP_TTL          = 600;
+const NODE_HOT_VIEW_RATE_LIMIT         = 30;
+const NODE_HOT_VIEW_RATE_WINDOW        = 60;
+const NODE_HOT_VIEW_TOKEN_TTL          = 1800;
 const NODE_HOT_LIMIT                   = 3;
 const NODE_HOT_CLEANUP_HOOK            = 'node_hot_cleanup_expired_views';
 
@@ -68,12 +72,75 @@ function node_hot_is_trackable_visitor( int $post_id = 0 ): bool {
 		return false;
 	}
 
-	$user_agent = strtolower( (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ) );
+	$user_agent = strtolower( trim( (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ) ) );
 	if ( '' === $user_agent ) {
-		return true;
+		return false;
 	}
 
 	return 1 !== preg_match( '/bot|crawl|spider|slurp|mediapartners|google-inspectiontool|lighthouse|pagespeed|pingdom|uptime|headless/i', $user_agent );
+}
+
+/**
+ * Hash the visitor IP address without storing raw IP values.
+ */
+function node_hot_client_ip_hash(): string {
+	$ip = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
+	return hash_hmac( 'sha256', '' !== $ip ? $ip : 'unknown', wp_salt( 'nonce' ) );
+}
+
+/**
+ * Generate a short-lived signed view beacon token for a post.
+ *
+ * @return array{ts:int, token:string}
+ */
+function node_hot_generate_view_token( int $post_id, int $timestamp = 0 ): array {
+	$ts = $timestamp > 0 ? $timestamp : time();
+	return array(
+		'ts'    => $ts,
+		'token' => hash_hmac( 'sha256', $post_id . ':' . $ts, wp_salt( 'nonce' ) ),
+	);
+}
+
+/**
+ * Verify a short-lived signed view beacon token.
+ */
+function node_hot_verify_view_token( int $post_id, int $timestamp, string $token ): bool {
+	if ( $post_id <= 0 || $timestamp <= 0 || '' === $token ) {
+		return false;
+	}
+
+	$now = time();
+	if ( $timestamp > $now + 60 || ( $now - $timestamp ) > NODE_HOT_VIEW_TOKEN_TTL ) {
+		return false;
+	}
+
+	$expected = hash_hmac( 'sha256', $post_id . ':' . $timestamp, wp_salt( 'nonce' ) );
+	return hash_equals( $expected, $token );
+}
+
+/**
+ * Check per-IP rate limit for view tracking beacons.
+ */
+function node_hot_allow_rate( string $ip_hash ): bool {
+	$key   = 'node_hot_rl_' . substr( $ip_hash, 0, 24 );
+	$count = (int) get_transient( $key );
+	if ( $count >= NODE_HOT_VIEW_RATE_LIMIT ) {
+		return false;
+	}
+	set_transient( $key, $count + 1, NODE_HOT_VIEW_RATE_WINDOW );
+	return true;
+}
+
+/**
+ * Claim a short-term deduplication slot for an IP and post pair.
+ */
+function node_hot_claim_dedup_slot( int $post_id, string $ip_hash ): bool {
+	$key = 'node_hot_dd_' . $post_id . '_' . substr( $ip_hash, 0, 24 );
+	if ( false !== get_transient( $key ) ) {
+		return false;
+	}
+	set_transient( $key, '1', NODE_HOT_VIEW_DEDUP_TTL );
+	return true;
 }
 
 /**
@@ -311,6 +378,18 @@ function node_hot_register_rest_routes(): void {
 					'validate_callback' => static fn( $value ): bool => rest_is_integer( $value ) && (int) $value > 0,
 					'sanitize_callback' => 'absint',
 				),
+				'ts'      => array(
+					'required'          => false,
+					'type'              => 'integer',
+					'default'           => 0,
+					'sanitize_callback' => 'absint',
+				),
+				'token'   => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
 			),
 		)
 	);
@@ -332,7 +411,30 @@ function node_hot_rest_track_view( WP_REST_Request $request ) {
 		);
 	}
 
+	$ts    = absint( $request->get_param( 'ts' ) );
+	$token = (string) $request->get_param( 'token' );
+	if ( ! node_hot_verify_view_token( $post_id, $ts, $token ) ) {
+		return new WP_Error(
+			'node_hot_invalid_token',
+			__( 'Invalid or expired view token.', 'node' ),
+			array( 'status' => 403 )
+		);
+	}
+
 	if ( ! node_hot_is_trackable_visitor( $post_id ) ) {
+		return new WP_REST_Response( array( 'tracked' => false ), 202 );
+	}
+
+	$ip_hash = node_hot_client_ip_hash();
+	if ( ! node_hot_allow_rate( $ip_hash ) ) {
+		return new WP_Error(
+			'node_hot_rate_limited',
+			__( 'Too many view tracking requests.', 'node' ),
+			array( 'status' => 429 )
+		);
+	}
+
+	if ( ! node_hot_claim_dedup_slot( $post_id, $ip_hash ) ) {
 		return new WP_REST_Response( array( 'tracked' => false ), 202 );
 	}
 
@@ -357,10 +459,13 @@ function node_hot_render_view_beacon(): void {
 	}
 
 	$endpoint = esc_url_raw( rest_url( 'node/v1/hot-posts/view' ) );
+	$beacon   = node_hot_generate_view_token( $post_id );
 	$script   = sprintf(
-		'(function(){if(typeof navigator==="undefined")return;var sent=false,send=function(){if(sent)return;sent=true;var u=%1$s,b=typeof URLSearchParams==="function"?new URLSearchParams({post_id:%2$s}):null;if(!b)return;if(typeof navigator.sendBeacon==="function"&&navigator.sendBeacon(u,b))return;if(typeof window.fetch==="function"){window.fetch(u,{method:"POST",body:b,keepalive:true,credentials:"omit"}).catch(function(){});}};var arm=function(){if(document.readyState==="complete"){setTimeout(send,0);}else{window.addEventListener("load",function(){setTimeout(send,0);},{once:true});window.addEventListener("pagehide",send,{once:true});}};if(document.prerendering){document.addEventListener("prerenderingchange",arm,{once:true});}else{arm();}})();',
+		'(function(){if(typeof navigator==="undefined")return;var sent=false,send=function(){if(sent)return;sent=true;var u=%1$s,b=typeof URLSearchParams==="function"?new URLSearchParams({post_id:%2$s,ts:%3$s,token:%4$s}):null;if(!b)return;if(typeof navigator.sendBeacon==="function"&&navigator.sendBeacon(u,b))return;if(typeof window.fetch==="function"){window.fetch(u,{method:"POST",body:b,keepalive:true,credentials:"omit"}).catch(function(){});}};var arm=function(){if(document.readyState==="complete"){setTimeout(send,0);}else{window.addEventListener("load",function(){setTimeout(send,0);},{once:true});window.addEventListener("pagehide",send,{once:true});}};if(document.prerendering){document.addEventListener("prerenderingchange",arm,{once:true});}else{arm();}})();',
 		wp_json_encode( $endpoint, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES ),
-		wp_json_encode( (string) $post_id )
+		wp_json_encode( (string) $post_id ),
+		wp_json_encode( (string) $beacon['ts'] ),
+		wp_json_encode( $beacon['token'] )
 	);
 
 	if ( function_exists( 'wp_print_inline_script_tag' ) ) {

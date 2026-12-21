@@ -235,9 +235,12 @@ final class Node_AI_Fact_Check_Models {
 	 */
 	private static function request_models( string $api_key ): array {
 		$models = array();
-		$url    = add_query_arg(
+		$headers = array(
+			'Accept'         => 'application/json',
+			'x-goog-api-key' => $api_key,
+		);
+		$url = add_query_arg(
 			array(
-				'key'      => $api_key,
 				'pageSize' => 100,
 			),
 			'https://generativelanguage.googleapis.com/v1beta/models'
@@ -248,7 +251,7 @@ final class Node_AI_Fact_Check_Models {
 				$url,
 				array(
 					'timeout' => 20,
-					'headers' => array( 'Accept' => 'application/json' ),
+					'headers' => $headers,
 				)
 			);
 
@@ -296,7 +299,6 @@ final class Node_AI_Fact_Check_Models {
 
 			$url = add_query_arg(
 				array(
-					'key'       => $api_key,
 					'pageSize'  => 100,
 					'pageToken' => $token,
 				),

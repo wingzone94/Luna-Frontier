@@ -717,6 +717,19 @@ namespace LuminousCore\Engine {
 						'methods'             => \WP_REST_Server::READABLE,
 						'callback'            => array( $this, 'get_rest_results' ),
 						'permission_callback' => '__return_true',
+						'args'                => array(
+							's'             => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_cat'        => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_tag'        => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_start_date' => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_end_date'   => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_min'        => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_max'        => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+							'm3_sort'       => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_key' ),
+							'm3_ai'         => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_key' ),
+							'm3_media_type' => array( 'type' => 'array' ),
+							'm3_platform'   => array( 'type' => 'array' ),
+						),
 					)
 				);
 			}
@@ -791,8 +804,32 @@ namespace LuminousCore\Engine {
 			return $args;
 		}
 
-		public function get_rest_results( \WP_REST_Request $request ): \WP_REST_Response {
-			$params                        = self::get_request_params( $request );
+		private function allow_search_request(): bool {
+			$ip    = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
+			$key   = 'lce_srch_rl_' . substr( hash_hmac( 'sha256', '' !== $ip ? $ip : 'unknown', wp_salt( 'nonce' ) ), 0, 24 );
+			$count = (int) get_transient( $key );
+			if ( $count >= 60 ) {
+				return false;
+			}
+			set_transient( $key, $count + 1, MINUTE_IN_SECONDS );
+			return true;
+		}
+
+		/**
+		 * @return \WP_REST_Response|\WP_Error
+		 */
+		public function get_rest_results( \WP_REST_Request $request ) {
+			if ( ! $this->allow_search_request() ) {
+				return new \WP_Error( 'lce_rate_limited', '検索リクエストが多すぎます。しばらく待ってから再試行してください。', array( 'status' => 429 ) );
+			}
+
+			$params    = self::get_request_params( $request );
+			$cache_key = 'lce_srch_' . md5( wp_cache_get_last_changed( 'posts' ) . ':' . wp_json_encode( $params ) );
+			$cached    = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return rest_ensure_response( $cached );
+			}
+
 			$args                          = $this->apply_deterministic_orderby( $this->build_args( $params ), (string) ( $params['s'] ?? '' ) );
 			$args['post_type']             = 'post';
 			$args['post_status']           = 'publish';
@@ -834,12 +871,13 @@ namespace LuminousCore\Engine {
 				$query->posts
 			);
 
-			return rest_ensure_response(
-				array(
-					'total'   => (int) $query->found_posts,
-					'results' => $results,
-				)
+			$payload = array(
+				'total'   => (int) $query->found_posts,
+				'results' => $results,
 			);
+			set_transient( $cache_key, $payload, MINUTE_IN_SECONDS );
+
+			return rest_ensure_response( $payload );
 		}
 
 		/**
@@ -1077,11 +1115,22 @@ namespace LuminousCore\Engine {
 		}
 
 		public function ajax_get_count(): void {
-			wp_send_json_success(
-				array(
-					'count' => $this->get_count( wp_unslash( $_POST ) ),
-				)
-			);
+			if ( ! $this->allow_search_request() ) {
+				wp_send_json_error( array( 'message' => '検索リクエストが多すぎます。' ), 429 );
+				return;
+			}
+
+			$params    = wp_unslash( $_POST );
+			$cache_key = 'lce_cnt_' . md5( wp_cache_get_last_changed( 'posts' ) . ':' . wp_json_encode( $params ) );
+			$cached    = get_transient( $cache_key );
+			if ( false !== $cached ) {
+				wp_send_json_success( array( 'count' => (int) $cached ) );
+				return;
+			}
+
+			$count = $this->get_count( $params );
+			set_transient( $cache_key, $count, MINUTE_IN_SECONDS );
+			wp_send_json_success( array( 'count' => $count ) );
 		}
 	}
 	}

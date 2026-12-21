@@ -215,7 +215,8 @@ class Node_AI_Core_Test extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', array( $this, 'mock_capture_gemini_success' ), 10 );
 
 		$this->assertSame( 'gemini response', $result );
-		$this->assertStringContainsString( 'key=site-wide-key', $this->captured['url'] );
+		$this->assertStringNotContainsString( 'key=', $this->captured['url'] );
+		$this->assertSame( 'site-wide-key', $this->captured['headers']['x-goog-api-key'] ?? '' );
 
 		// 公開ゲート/自動実行のキー判定もサイト共通キーを認識する
 		$this->assertTrue( node_ai_author_has_api_key( $this->user_id ) );
