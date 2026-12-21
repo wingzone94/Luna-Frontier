@@ -817,7 +817,14 @@ export function initSearchBar() {
             item.className = 'm3-search-rest-results__item';
             article.className = 'm3-search-rest-result';
             title.className = 'm3-search-rest-result__title';
-            link.href = result.url;
+            link.href = (() => {
+                try {
+                    const parsed = new URL(String(result.url || ''), window.location.origin);
+                    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : '#';
+                } catch {
+                    return '#';
+                }
+            })();
             link.textContent = result.title;
             meta.className = 'm3-search-rest-result__date';
             meta.dateTime = result.date;

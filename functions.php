@@ -381,7 +381,7 @@ add_action( 'wp_footer', 'node_register_service_worker' );
  * -------------------------------------------------------
  */
 function node_enforce_branding_update() {
-    if ( ! is_admin() || (defined('REST_REQUEST') && REST_REQUEST) ) return;
+    if ( ! is_admin() || ! current_user_can( 'manage_options' ) || (defined('REST_REQUEST') && REST_REQUEST) ) return;
     $current_name = get_option('blogname');
     if ($current_name === 'CyberNode' || $current_name === 'Node' || empty($current_name)) {
         update_option('blogname', 'Luminous Core');

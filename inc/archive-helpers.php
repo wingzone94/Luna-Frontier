@@ -125,8 +125,8 @@ function node_filter_library_archive_by_type( $query ) {
 	}
 
 	$type = sanitize_key( (string) get_query_var( 'node_library_type' ) );
-	if ( ! $type && isset( $_GET['type'] ) ) {
-		$type = sanitize_key( wp_unslash( $_GET['type'] ) );
+	if ( ! $type && isset( $_GET['type'] ) && is_scalar( $_GET['type'] ) ) {
+		$type = sanitize_key( wp_unslash( (string) $_GET['type'] ) );
 	}
 	if ( ! in_array( $type, array( 'game', 'app' ), true ) ) {
 		return;

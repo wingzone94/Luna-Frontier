@@ -70,6 +70,10 @@ class Scroller {
         return $vars;
     }
 
+    private const MAX_PAGE = 100;
+    private const MAX_PER_PAGE = 24;
+    private const RATE_LIMIT = 60;
+
     public function register_rest_route() {
         register_rest_route( 'node-flow/v1', '/posts', [
             'methods'             => 'GET',
@@ -78,7 +82,14 @@ class Scroller {
             'args'                => [
                 'page' => [
                     'default'           => 1,
+                    'type'              => 'integer',
+                    'minimum'           => 1,
+                    'maximum'           => self::MAX_PAGE,
                     'sanitize_callback' => 'absint',
+                ],
+                'query' => [
+                    'default' => [],
+                    'type'    => 'object',
                 ],
             ],
         ]);
@@ -125,7 +136,7 @@ class Scroller {
                 if ( 'posts_per_page' === $key ) {
                     $per_page = absint( $query_params[ $key ] );
                     if ( $per_page > 0 ) {
-                        $safe[ $key ] = min( 100, $per_page );
+                        $safe[ $key ] = min( self::MAX_PER_PAGE, $per_page );
                     }
                     continue;
                 }
@@ -140,7 +151,15 @@ class Scroller {
      * REST API コールバック: 投稿のHTML片を返す
      */
     public function get_posts_html( \WP_REST_Request $request ) {
-        $page = $request->get_param( 'page' );
+        $ip      = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
+        $rl_key  = 'nf_rl_' . substr( hash_hmac( 'sha256', '' !== $ip ? $ip : 'unknown', wp_salt( 'nonce' ) ), 0, 24 );
+        $rl_hits = (int) get_transient( $rl_key );
+        if ( $rl_hits >= self::RATE_LIMIT ) {
+            return new \WP_Error( 'node_flow_rate_limited', 'リクエストが多すぎます。', [ 'status' => 429 ] );
+        }
+        set_transient( $rl_key, $rl_hits + 1, MINUTE_IN_SECONDS );
+
+        $page = max( 1, min( self::MAX_PAGE, absint( $request->get_param( 'page' ) ) ) );
         $query_params = $request->get_param( 'query' );
         
         if ( ! is_array( $query_params ) ) {
@@ -150,6 +169,12 @@ class Scroller {
         // セキュリティ: クライアント由来の query は既知キーだけに絞り込む。
         // meta_query / post_type / post_status などの任意注入を防ぐ（F-4）。
         $safe_query = $this->whitelist_query_vars( $query_params );
+
+        $cache_key = 'nf_posts_' . md5( wp_cache_get_last_changed( 'posts' ) . ':' . $page . ':' . wp_json_encode( $safe_query ) );
+        $cached    = get_transient( $cache_key );
+        if ( is_array( $cached ) ) {
+            return new \WP_REST_Response( $cached, 200 );
+        }
 
         $args = array_merge( $safe_query, [
             'paged'               => $page,
@@ -161,10 +186,12 @@ class Scroller {
         $query = new \WP_Query( $args );
 
         if ( ! $query->have_posts() ) {
-            return new \WP_REST_Response( [
+            $empty_payload = [
                 'html'    => '',
-                'hasMore' => false
-            ], 200 );
+                'hasMore' => false,
+            ];
+            set_transient( $cache_key, $empty_payload, MINUTE_IN_SECONDS );
+            return new \WP_REST_Response( $empty_payload, 200 );
         }
 
         ob_start();
@@ -178,9 +205,12 @@ class Scroller {
 
         $has_more = $query->max_num_pages > $page;
 
-        return new \WP_REST_Response( [
+        $payload = [
             'html'    => $html,
-            'hasMore' => $has_more
-        ], 200 );
+            'hasMore' => $has_more,
+        ];
+        set_transient( $cache_key, $payload, MINUTE_IN_SECONDS );
+
+        return new \WP_REST_Response( $payload, 200 );
     }
 }

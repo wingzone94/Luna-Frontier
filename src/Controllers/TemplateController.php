@@ -20,7 +20,7 @@ final class TemplateController {
 		$post_time    = (int) get_the_time( 'U', $post_id );
 		$current_time = (int) current_time( 'timestamp' );
 		$difference   = $current_time - $post_time;
-		$full_date    = get_the_date( 'Y年n月j日', $post_id );
+		$full_date    = get_the_date( self::siteDateFormat(), $post_id );
 
 		if ( 0 >= $difference || DAY_IN_SECONDS <= $difference ) {
 			return $full_date;

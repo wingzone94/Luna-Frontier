@@ -98,7 +98,7 @@ final class Node_Connect_X_Poster {
 				'type'              => 'string',
 				'single'            => true,
 				'default'           => '',
-				'show_in_rest'      => true,
+				'show_in_rest'      => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
 				'sanitize_callback' => [ self::class, 'sanitize_post_text' ],
 				'auth_callback'     => $auth_callback,
 			]
@@ -111,7 +111,7 @@ final class Node_Connect_X_Poster {
 				'type'              => 'string',
 				'single'            => true,
 				'default'           => '',
-				'show_in_rest'      => true,
+				'show_in_rest'      => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
 				'sanitize_callback' => static fn( mixed $value ): string => '1' === (string) $value ? '1' : '',
 				'auth_callback'     => $auth_callback,
 			]
@@ -124,7 +124,7 @@ final class Node_Connect_X_Poster {
 				'type'              => 'string',
 				'single'            => true,
 				'default'           => 'default',
-				'show_in_rest'      => true,
+				'show_in_rest'      => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
 				'sanitize_callback' => [ self::class, 'sanitize_template_key' ],
 				'auth_callback'     => $auth_callback,
 			]

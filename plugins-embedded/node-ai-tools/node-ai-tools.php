@@ -156,11 +156,18 @@ final class Node_AI_Tools {
             'post',
             '_node_ai_fact_check_approved',
             array(
-                'type'          => 'string',
-                'single'        => true,
-                'default'       => '',
-                'show_in_rest'  => true,
-                'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
+                'type'              => 'string',
+                'single'            => true,
+                'default'           => '',
+                'show_in_rest'      => array(
+                    'schema' => array(
+                        'context' => array( 'edit' ),
+                    ),
+                ),
+                'sanitize_callback' => static function ( $value ): string {
+                    return rest_sanitize_boolean( $value ) ? '1' : '';
+                },
+                'auth_callback'     => static function ( $allowed, $meta_key, $post_id ) {
                     return current_user_can( 'edit_post', $post_id );
                 },
             )

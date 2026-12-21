@@ -24,7 +24,12 @@ const getFootnoteContent = (id) => {
     const content = item.cloneNode(true);
     stripReturnLinks(content, id);
 
-    return content.innerHTML.trim();
+    const fragment = document.createDocumentFragment();
+    while (content.firstChild) {
+        fragment.appendChild(content.firstChild);
+    }
+
+    return fragment;
 };
 
 const positionPopover = (popover, reference) => {
@@ -207,7 +212,15 @@ export function initFootnotesPopover() {
 
         window.clearTimeout(hideTimer);
         activeReference = reference;
-        popover.innerHTML = `<div class="${POPOVER_CLASS}__label">脚注 ${reference.textContent.trim()}</div><div class="${POPOVER_CLASS}__content">${content}</div>`;
+        const label = document.createElement('div');
+        label.className = `${POPOVER_CLASS}__label`;
+        label.textContent = `脚注 ${reference.textContent.trim()}`;
+
+        const body = document.createElement('div');
+        body.className = `${POPOVER_CLASS}__content`;
+        body.appendChild(content);
+
+        popover.replaceChildren(label, body);
         popover.setAttribute('aria-hidden', 'false');
         popover.classList.add('is-visible');
         positionPopover(popover, reference);

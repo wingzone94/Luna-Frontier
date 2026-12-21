@@ -121,12 +121,14 @@ final class Asset_Syncer {
 		return trailingslashit( $upload['basedir'] ) . 'node-seo-tools/assets';
 	}
 
-	private static function download_file( string $url, string $dest ): bool {
-		$response = wp_remote_get(
+	private static function download_file( string $url, string $dest, string $expected_sha256 = '' ): bool {
+		$max_bytes = 10 * 1024 * 1024;
+		$response  = wp_remote_get(
 			$url,
 			array(
-				'timeout'    => 30,
-				'user-agent' => 'Mozilla/5.0 (compatible; NodeSEO/1.0; +https://luminous-core.net/)',
+				'timeout'             => 30,
+				'limit_response_size' => $max_bytes,
+				'user-agent'          => 'Mozilla/5.0 (compatible; NodeSEO/1.0; +https://luminous-core.net/)',
 			)
 		);
 
@@ -142,7 +144,12 @@ final class Asset_Syncer {
 		}
 
 		$body = wp_remote_retrieve_body( $response );
-		if ( '' === $body ) {
+		if ( '' === $body || strlen( $body ) > $max_bytes ) {
+			return false;
+		}
+
+		if ( '' !== $expected_sha256 && ! hash_equals( strtolower( $expected_sha256 ), hash( 'sha256', $body ) ) ) {
+			error_log( 'Luna SEO Tools: SHA-256 mismatch for ' . $url );
 			return false;
 		}
 

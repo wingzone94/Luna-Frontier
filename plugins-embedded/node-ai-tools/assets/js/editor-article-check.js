@@ -426,7 +426,18 @@
 						{ key: index, style: { marginBottom: '2px' } },
 						el(
 							'a',
-							{ href: source.url, target: '_blank', rel: 'noopener noreferrer' },
+							{
+								href: ( function ( raw ) {
+									try {
+										var parsed = new URL( String( raw || '' ), window.location.origin );
+										return ( parsed.protocol === 'http:' || parsed.protocol === 'https:' ) ? parsed.href : '#';
+									} catch ( e ) {
+										return '#';
+									}
+								} )( source.url ),
+								target: '_blank',
+								rel: 'noopener noreferrer',
+							},
 							source.title || source.url
 						),
 						// 一次情報かどうかは判定の重みが変わるため明示する

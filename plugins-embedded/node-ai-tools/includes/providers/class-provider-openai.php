@@ -54,8 +54,15 @@ class Node_AI_Provider_OpenAI implements Node_AI_Provider {
 	}
 
 	private function validate_settings() {
-		if ( ! preg_match( '#^https?://#i', $this->endpoint() ) || ! wp_parse_url( $this->endpoint(), PHP_URL_HOST ) || wp_parse_url( $this->endpoint(), PHP_URL_USER ) || wp_parse_url( $this->endpoint(), PHP_URL_PASS ) ) {
+		$endpoint = $this->endpoint();
+		$scheme   = strtolower( (string) wp_parse_url( $endpoint, PHP_URL_SCHEME ) );
+		$host     = strtolower( trim( (string) wp_parse_url( $endpoint, PHP_URL_HOST ), '[]' ) );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) || '' === $host || wp_parse_url( $endpoint, PHP_URL_USER ) || wp_parse_url( $endpoint, PHP_URL_PASS ) ) {
 			return new WP_Error( 'ai_invalid_endpoint', 'OpenAI互換APIの接続先URLを確認してください。' );
+		}
+		$is_loopback = in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true );
+		if ( 'http' === $scheme && ! $is_loopback ) {
+			return new WP_Error( 'ai_insecure_endpoint', 'ローカル環境以外のOpenAI互換API接続先は HTTPS を指定してください。' );
 		}
 		if ( '' === $this->api_key() && $this->preset()['key_required'] ) {
 			return new WP_Error( 'ai_missing_credentials', '選択したOpenAI互換サービスのAPIキーを設定してください。' );

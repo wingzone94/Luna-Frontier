@@ -252,6 +252,12 @@ function node_indexing_sitemap_excluded_term_ids( string $taxonomy ): array {
 	$excluded = array();
 
 	if ( 'post_tag' === $taxonomy ) {
+		$cache_key = 'node_sitemap_excl_tags_' . md5( (string) wp_cache_get_last_changed( 'terms' ) );
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
 		// WP_Term_Query に count の範囲指定が無いため全件取って絞り込む。
 		// `fields => 'all'` で ID ではなくターム本体を取り、件数判定のために
 		// 1件ずつ get_term() を呼ぶ（＝タグ数ぶんのクエリ）ことを避ける。
@@ -270,6 +276,7 @@ function node_indexing_sitemap_excluded_term_ids( string $taxonomy ): array {
 					$excluded[] = (int) $tag->term_id;
 				}
 			}
+			set_transient( $cache_key, $excluded, 15 * MINUTE_IN_SECONDS );
 		}
 	}
 

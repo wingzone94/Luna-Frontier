@@ -17,6 +17,9 @@ if ( 'popular' !== $lf_variant ) {
 	$lf_excerpt = function_exists( 'node_get_clean_excerpt' )
 		? node_get_clean_excerpt( $lf_story, 160 )
 		: wp_strip_all_tags( strip_shortcodes( get_the_excerpt( $lf_story ) ) );
+	if ( 'news' === $lf_variant && preg_match( '/[ぁ-んァ-ヶ一-龠ー]$/u', $lf_excerpt ) ) {
+		$lf_excerpt .= '。';
+	}
 }
 $lf_category = $lf_terms ? node_render_category_label(
 	$lf_terms[0],
@@ -66,7 +69,7 @@ $lf_category = $lf_terms ? node_render_category_label(
 				<?php if ( 'latest' === $lf_variant && '' !== $lf_category ) : ?>
 					<?php echo $lf_category; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by node_render_category_label(). ?>
 				<?php endif; ?>
-				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C, $lf_story ) ); ?>"><?php echo esc_html( get_the_date( 'Y.m.d', $lf_story ) ); ?></time>
+				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C, $lf_story ) ); ?>"><?php echo esc_html( get_the_date( '', $lf_story ) ); ?></time>
 			</div>
 			<?php endif; ?>
 			<?php do_action( 'luminous_article_card_notice', $lf_story->ID ); ?>
