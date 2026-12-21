@@ -151,7 +151,11 @@ class Node_Gemini_API {
             }
         }
 
-        $url = $this->api_url_base . $model_name . ':generateContent?key=' . $this->api_key;
+        $safe_model = rawurlencode( (string) $model_name );
+        if ( ! preg_match( '/^[a-zA-Z0-9._-]+$/', (string) $model_name ) ) {
+            return new WP_Error( 'gemini_invalid_model', '不正な Gemini モデル名が指定されました。', array( 'status' => 400 ) );
+        }
+        $url = $this->api_url_base . $safe_model . ':generateContent';
 
         // 画像入力（マルチモーダル）。指定時は画像パートを先に置く
         $parts = [];
@@ -196,7 +200,10 @@ class Node_Gemini_API {
         }
 
         $response = wp_remote_post($url, [
-            'headers' => ['Content-Type' => 'application/json'],
+            'headers' => [
+                'Content-Type'   => 'application/json',
+                'x-goog-api-key' => $this->api_key,
+            ],
             'body'    => json_encode($payload),
             'timeout' => (int) $options['timeout'],
         ]);

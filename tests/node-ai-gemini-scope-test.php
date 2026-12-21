@@ -12,7 +12,7 @@ class Node_AI_Gemini_Scope_Test extends WP_UnitTestCase {
 		update_option( 'node_ai_gemini_api_key', 'scope-test-key' );
 		update_option( 'node_ai_gemini_model', 'gemini-2.5-flash' );
 		$this->mock = function ( $pre, $args, $url ) {
-			$this->requests[] = array( 'url' => $url, 'body' => json_decode( $args['body'] ?? '{}', true ) );
+			$this->requests[] = array( 'url' => $url, 'headers' => (array) ( $args['headers'] ?? array() ), 'body' => json_decode( $args['body'] ?? '{}', true ) );
 			if ( $this->billing_failure && false !== strpos( $url, ':generateContent' ) ) {
 				return array( 'response' => array( 'code' => 402 ), 'headers' => array(), 'body' => wp_json_encode( array( 'error' => array( 'status' => 'RESOURCE_EXHAUSTED', 'message' => 'Your prepayment credits are depleted.' ) ) ) );
 			}
@@ -103,7 +103,9 @@ class Node_AI_Gemini_Scope_Test extends WP_UnitTestCase {
 		$id = $this->factory->user->create( array( 'role' => 'editor' ) );
 		update_user_meta( $id, 'node_gemini_api_key', 'other-user-test-key' );
 		$this->assertIsString( ( new Node_Gemini_API( $id ) )->generate_summary( '本文' ) );
-		$this->assertStringContainsString( 'key=other-user-test-key', end( $this->requests )['url'] );
+		$last = end( $this->requests );
+		$this->assertStringNotContainsString( 'key=', $last['url'] );
+		$this->assertSame( 'other-user-test-key', $last['headers']['x-goog-api-key'] ?? '' );
 	}
 
 	public function test_billing_refusal_is_not_a_daily_quota_or_a_reason_to_try_more_models(): void {
