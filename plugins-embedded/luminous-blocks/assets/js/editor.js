@@ -130,9 +130,8 @@
 	}
 
 	function plainText( content ) {
-		var div = document.createElement( 'div' );
-		div.innerHTML = String( content || '' );
-		return ( div.textContent || '' ).trim();
+		var doc = new DOMParser().parseFromString( String( content || '' ), 'text/html' );
+		return ( doc.body.textContent || '' ).trim();
 	}
 
 	// ------------------------------------------------------------------
