@@ -144,7 +144,7 @@ $has_topline_labels = ('' !== $badges_html) || ('' !== $series_banner_html);
                     <div class="m3-card__date m3-card__date--modified c-card__date c-card__date--modified" title="<?php echo esc_attr(sprintf('追記 %s', $modified['display'])); ?>">
                         <span class="material-symbols-outlined" data-icon="update"></span>
                         <time datetime="<?php echo esc_attr($modified['datetime']); ?>">
-                            <?php echo esc_html(sprintf('追記 %s', $modified['display_short'])); ?>
+                            <?php echo esc_html(sprintf('追記 %s', $modified['display'])); ?>
                         </time>
                     </div>
                 <?php endif; ?>
