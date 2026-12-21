@@ -59,12 +59,17 @@ class Node_AI_Provider_Gemini implements Node_AI_Provider {
 		$response = wp_remote_get(
 			add_query_arg(
 				array(
-					'key'      => $key,
 					'pageSize' => 1,
 				),
 				'https://generativelanguage.googleapis.com/v1beta/models'
 			),
-			array( 'timeout' => 15 )
+			array(
+				'timeout' => 15,
+				'headers' => array(
+					'Accept'         => 'application/json',
+					'x-goog-api-key' => $key,
+				),
+			)
 		);
 
 		if ( is_wp_error( $response ) ) {
