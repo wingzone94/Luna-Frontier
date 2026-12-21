@@ -125,12 +125,18 @@ class Node_Popular_Period_Test extends WP_UnitTestCase {
   delete_transient( $throttle_key );
   wp_clear_scheduled_hook( NODE_HOT_CLEANUP_HOOK );
 
+  $original_ip = $_SERVER['REMOTE_ADDR'] ?? null;
+  $beacon      = node_hot_generate_view_token( $post_id );
+
   try {
    wp_set_current_user( 0 );
    $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)';
+   $_SERVER['REMOTE_ADDR']     = '198.51.100.1';
 
    $first = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
    $first->set_param( 'post_id', $post_id );
+   $first->set_param( 'ts', $beacon['ts'] );
+   $first->set_param( 'token', $beacon['token'] );
    $first_response = rest_do_request( $first );
    $this->assertSame( 202, $first_response->get_status() );
    $this->assertSame( array( 'tracked' => true ), $first_response->get_data() );
@@ -138,34 +144,72 @@ class Node_Popular_Period_Test extends WP_UnitTestCase {
    $this->assertSame( '1', get_post_meta( $post_id, NODE_HOT_SCORE_META, true ) );
    $this->assertNotFalse( wp_next_scheduled( NODE_HOT_CLEANUP_HOOK ) );
 
+   // Duplicate view from same IP is ignored.
+   $dup = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
+   $dup->set_param( 'post_id', $post_id );
+   $dup->set_param( 'ts', $beacon['ts'] );
+   $dup->set_param( 'token', $beacon['token'] );
+   $dup_response = rest_do_request( $dup );
+   $this->assertSame( 202, $dup_response->get_status() );
+   $this->assertSame( array( 'tracked' => false ), $dup_response->get_data() );
+   $this->assertSame( '1', get_post_meta( $post_id, node_hot_day_meta_key(), true ) );
+
+   // Distinct visitor increments daily count while score stays throttled.
+   $_SERVER['REMOTE_ADDR'] = '198.51.100.2';
    $second = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
    $second->set_param( 'post_id', $post_id );
+   $second->set_param( 'ts', $beacon['ts'] );
+   $second->set_param( 'token', $beacon['token'] );
    $second_response = rest_do_request( $second );
    $this->assertSame( 202, $second_response->get_status() );
    $this->assertSame( '2', get_post_meta( $post_id, node_hot_day_meta_key(), true ) );
    $this->assertSame( '1', get_post_meta( $post_id, NODE_HOT_SCORE_META, true ) );
 
    delete_transient( $throttle_key );
+   $_SERVER['REMOTE_ADDR'] = '198.51.100.3';
    $third = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
    $third->set_param( 'post_id', $post_id );
+   $third->set_param( 'ts', $beacon['ts'] );
+   $third->set_param( 'token', $beacon['token'] );
    $third_response = rest_do_request( $third );
    $this->assertSame( 202, $third_response->get_status() );
    $this->assertSame( '3', get_post_meta( $post_id, node_hot_day_meta_key(), true ) );
    $this->assertSame( '3', get_post_meta( $post_id, NODE_HOT_SCORE_META, true ) );
 
+   // Missing token is rejected.
+   $unsigned = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
+   $unsigned->set_param( 'post_id', $post_id );
+   $this->assertSame( 403, rest_do_request( $unsigned )->get_status() );
+
+   // Empty UA is ignored.
+   $_SERVER['REMOTE_ADDR']     = '198.51.100.4';
+   $_SERVER['HTTP_USER_AGENT'] = '';
+   $empty_ua = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
+   $empty_ua->set_param( 'post_id', $post_id );
+   $empty_ua->set_param( 'ts', $beacon['ts'] );
+   $empty_ua->set_param( 'token', $beacon['token'] );
+   $this->assertSame( array( 'tracked' => false ), rest_do_request( $empty_ua )->get_data() );
+   $this->assertSame( '3', get_post_meta( $post_id, node_hot_day_meta_key(), true ) );
+
+   $_SERVER['REMOTE_ADDR']     = '198.51.100.5';
    $_SERVER['HTTP_USER_AGENT'] = 'Googlebot/2.1 (+http://www.google.com/bot.html)';
    $bot = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
    $bot->set_param( 'post_id', $post_id );
+   $bot->set_param( 'ts', $beacon['ts'] );
+   $bot->set_param( 'token', $beacon['token'] );
    $bot_response = rest_do_request( $bot );
    $this->assertSame( 202, $bot_response->get_status() );
    $this->assertSame( array( 'tracked' => false ), $bot_response->get_data() );
    $this->assertSame( '3', get_post_meta( $post_id, node_hot_day_meta_key(), true ) );
 
+   $_SERVER['REMOTE_ADDR']     = '198.51.100.6';
    $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0';
    $editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
    wp_set_current_user( $editor_id );
    $editor_req = new WP_REST_Request( 'POST', '/node/v1/hot-posts/view' );
    $editor_req->set_param( 'post_id', $post_id );
+   $editor_req->set_param( 'ts', $beacon['ts'] );
+   $editor_req->set_param( 'token', $beacon['token'] );
    $editor_response = rest_do_request( $editor_req );
    $this->assertSame( 202, $editor_response->get_status() );
    $this->assertSame( array( 'tracked' => false ), $editor_response->get_data() );
@@ -186,6 +230,11 @@ class Node_Popular_Period_Test extends WP_UnitTestCase {
    delete_transient( $throttle_key );
    wp_clear_scheduled_hook( NODE_HOT_CLEANUP_HOOK );
    wp_set_current_user( $original_user );
+   if ( null === $original_ip ) {
+    unset( $_SERVER['REMOTE_ADDR'] );
+   } else {
+    $_SERVER['REMOTE_ADDR'] = $original_ip;
+   }
    if ( null === $original_ua ) {
     unset( $_SERVER['HTTP_USER_AGENT'] );
    } else {
