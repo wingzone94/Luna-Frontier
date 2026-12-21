@@ -22,14 +22,14 @@ declare( strict_types=1 );
 get_header();
 
 $lf_q          = get_search_query();
-$lf_cat        = isset( $_GET['m3_cat'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_cat'] ) ) : '';
-$lf_min        = isset( $_GET['m3_min'] ) ? (int) $_GET['m3_min'] : 0;
-$lf_max        = isset( $_GET['m3_max'] ) ? (int) $_GET['m3_max'] : 0;
-$lf_start      = isset( $_GET['m3_start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_start_date'] ) ) : '';
-$lf_end        = isset( $_GET['m3_end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_end_date'] ) ) : '';
-$lf_tag        = isset( $_GET['m3_tag'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_tag'] ) ) : '';
+$lf_cat        = isset( $_GET['m3_cat'] ) && is_scalar( $_GET['m3_cat'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_cat'] ) ) : '';
+$lf_min        = isset( $_GET['m3_min'] ) && is_scalar( $_GET['m3_min'] ) ? (int) $_GET['m3_min'] : 0;
+$lf_max        = isset( $_GET['m3_max'] ) && is_scalar( $_GET['m3_max'] ) ? (int) $_GET['m3_max'] : 0;
+$lf_start      = isset( $_GET['m3_start_date'] ) && is_scalar( $_GET['m3_start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_start_date'] ) ) : '';
+$lf_end        = isset( $_GET['m3_end_date'] ) && is_scalar( $_GET['m3_end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_end_date'] ) ) : '';
+$lf_tag        = isset( $_GET['m3_tag'] ) && is_scalar( $_GET['m3_tag'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['m3_tag'] ) ) : '';
 $lf_sort       = isset( $_GET['m3_sort'] ) && is_string( $_GET['m3_sort'] ) && 'newest' === sanitize_key( wp_unslash( $_GET['m3_sort'] ) ) ? 'newest' : 'oldest';
-$lf_media      = isset( $_GET['m3_media_type'] ) ? (array) wp_unslash( $_GET['m3_media_type'] ) : array();
+$lf_media      = isset( $_GET['m3_media_type'] ) && is_array( $_GET['m3_media_type'] ) ? array_filter( wp_unslash( $_GET['m3_media_type'] ), 'is_scalar' ) : ( isset( $_GET['m3_media_type'] ) && is_scalar( $_GET['m3_media_type'] ) ? array( wp_unslash( (string) $_GET['m3_media_type'] ) ) : array() );
 $lf_media      = array_map( 'sanitize_text_field', $lf_media );
 
 // Advanced 側に何か入っていれば最初から開いておく（現在の条件を隠さない）。

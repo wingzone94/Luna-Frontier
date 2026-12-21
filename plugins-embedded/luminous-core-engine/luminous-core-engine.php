@@ -989,7 +989,7 @@ namespace LuminousCore\Engine {
 				$args['date_query']      = array( $date_query );
 			}
 
-			$sort = isset( $params['m3_sort'] ) ? sanitize_key( $params['m3_sort'] ) : '';
+			$sort = isset( $params['m3_sort'] ) && is_scalar( $params['m3_sort'] ) ? sanitize_key( (string) $params['m3_sort'] ) : '';
 
 			if ( 'word_count' === $sort ) {
 				$args['meta_key'] = ArticleMetrics::LEGACY_SEARCH_META_KEY;

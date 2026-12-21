@@ -1490,7 +1490,7 @@ final class Node_Library {
 
 		$libraries = get_posts([
 			'post_type'      => 'node_library',
-			'posts_per_page' => -1,
+			'posts_per_page' => 500,
 			'orderby'        => 'title',
 			'order'          => 'ASC'
 		]);

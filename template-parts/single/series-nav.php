@@ -19,7 +19,7 @@ if ( null === $node_series_toc ) {
 
 $node_series_position = function_exists( 'node_series_get_position' ) ? node_series_get_position( $node_series_post_id ) : null;
 $node_series_panel_id  = 'm3-series-toc-panel-' . $node_series_post_id;
-$node_series_color     = function_exists( 'node_series_get_color' ) ? node_series_get_color( $node_series_post_id ) : null;
+$node_series_color     = function_exists( 'node_series_get_color' ) ? sanitize_hex_color( (string) node_series_get_color( $node_series_post_id ) ) : null;
 $node_series_style     = $node_series_color ? ' style="--node-series-color: ' . esc_attr( $node_series_color ) . ';"' : '';
 ?>
 <section class="m3-article__footer-section m3-series-section" aria-label="シリーズ">

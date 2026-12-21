@@ -97,19 +97,19 @@ function node_register_post_meta() {
         return current_user_can( 'edit_post', $post_id );
     };
     register_post_meta('post', '_node_primary_category', [
-        'show_in_rest'  => true,
+        'show_in_rest'  => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
         'single'        => true,
         'type'          => 'integer',
         'auth_callback' => $auth_edit_post,
     ]);
     register_meta('post', '_node_is_ai_generated', [
-        'show_in_rest'  => true,
+        'show_in_rest'  => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
         'single'        => true,
         'type'          => 'boolean',
         'auth_callback' => $auth_edit_post,
     ]);
     register_meta('post', '_node_is_ai_text_generated', [
-        'show_in_rest'  => true,
+        'show_in_rest'  => [ 'schema' => [ 'context' => [ 'edit' ] ] ],
         'single'        => true,
         'type'          => 'boolean',
         'auth_callback' => $auth_edit_post,
