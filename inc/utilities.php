@@ -308,6 +308,13 @@ function node_render_category_label($term, $args = array()) {
         'style'            => node_get_category_label_style($label_props),
     );
 
+    // Flag only long primary card labels. The available inline size decides whether they wrap.
+    if ( in_array( $attrs['class'], array( 'm3-label--category', 'lf-home-story__category' ), true )
+        && mb_strwidth( $term->name, 'UTF-8' ) >= 36 ) {
+        $attrs['data-lf-long-label'] = 'true';
+        $attrs['title'] = $term->name;
+    }
+
     if (!empty($label_props['data_color'])) {
         $attrs['data-color'] = $label_props['data_color'];
     }
