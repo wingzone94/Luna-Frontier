@@ -200,11 +200,10 @@
     font-size: 0.75rem;
     line-height: 1.5;
     color: color-mix(in srgb, var(--md-sys-color-on-surface) 68%, transparent);
-    display: -webkit-box;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    line-break: strict;
+    word-break: auto-phrase;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
 }
 
 .m3-blogcard .m3-blogcard__schedule {

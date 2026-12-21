@@ -205,9 +205,42 @@ function isCollapsed(el) {
   return el.clientHeight < lh * 1.5;
 }
 
+// Native auto-phrase can still split a noun or leave a particle at the start of a line.
+// Add optional breaks without changing textContent, links, or authored inline markup.
+function markJapanesePhrases(root) {
+  if (!TITLE_WORD_SEGMENTER) return;
+  const targets = root.querySelectorAll([
+    '.lf-article-header__title', '.m3-article__body :is(h1,h2,h3,h4,h5,h6)',
+    '.m3-card__title a', '.lf-home-story h3', '.lf-hero-slide__title-link',
+    '.lf-hero-thumb__label', '.lf-toc__link', '.m3-toc-link', '.m3-elevated-nav-card__title',
+  ].join(','));
+  targets.forEach(el => {
+    if (!el.matches(':lang(ja)') || el.querySelector('wbr') || el.closest('pre, code, [contenteditable]')) return;
+    for (const node of Array.from(el.childNodes)) {
+      if (node.nodeType !== Node.TEXT_NODE || !/[ぁ-んァ-ヶ一-龠]/u.test(node.data)) continue;
+      const parts = document.createDocumentFragment();
+      let phrase = '';
+      for (const { segment, isWordLike } of TITLE_WORD_SEGMENTER.segment(node.data)) {
+        const attached = /^(?:の|が|を|に|で|と|は|も|へ|や|から|まで|より|です|ます|する|した)$/u.test(segment);
+        const compound = (/[ァ-ヶー]$/u.test(phrase) && /^[ァ-ヶー]/u.test(segment))
+          || (/[0-9０-９]$/u.test(phrase) && /^[年月日時分秒件回人万億円]/u.test(segment));
+        if (isWordLike && phrase.trim() && !attached && !compound && !/[「『（【]$/u.test(phrase)) {
+          parts.append(phrase, document.createElement('wbr'));
+          phrase = '';
+        }
+        phrase += segment;
+      }
+      parts.append(phrase);
+      node.replaceWith(parts);
+      el.classList.add('lf-phrase-text');
+    }
+  });
+}
+
 function fitTitle(el) {
   const host = textHostOf(el);
   if (!el.dataset.lfTitle) el.dataset.lfTitle = host.textContent.trim();
+  if (host.classList.contains('lf-phrase-text') && getComputedStyle(el).overflow === 'visible') return;
 
   // 毎回まっさらな状態から測り直す（リサイズで枠が広がった場合に戻せるように）
   host.textContent = el.dataset.lfTitle;
@@ -734,6 +767,16 @@ function init() {
   setupTitleAutoFit();
   setupHeadingTocAccess();
   setupAsideTocProgress();
+  markJapanesePhrases(document);
+  document.querySelectorAll('.m3-post-grid__container').forEach(grid => {
+    new MutationObserver(records => {
+      for (const record of records) {
+        record.addedNodes.forEach(node => {
+          if (node.nodeType === Node.ELEMENT_NODE) markJapanesePhrases(node);
+        });
+      }
+    }).observe(grid, { childList: true });
+  });
 }
 
 if (document.readyState === 'loading') {
