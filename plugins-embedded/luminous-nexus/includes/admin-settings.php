@@ -22,9 +22,9 @@ class Luminous_Nexus_Settings {
 	}
 
 	public function register_settings(): void {
-		register_setting( 'luminous_nexus_options', 'luminous_nexus_amazon_id' );
-		register_setting( 'luminous_nexus_options', 'luminous_nexus_rakuten_id' );
-		register_setting( 'luminous_nexus_options', 'luminous_nexus_disclosure_text' );
+		register_setting( 'luminous_nexus_options', 'luminous_nexus_amazon_id', [ 'sanitize_callback' => 'sanitize_text_field' ] );
+		register_setting( 'luminous_nexus_options', 'luminous_nexus_rakuten_id', [ 'sanitize_callback' => 'sanitize_text_field' ] );
+		register_setting( 'luminous_nexus_options', 'luminous_nexus_disclosure_text', [ 'sanitize_callback' => 'sanitize_textarea_field' ] );
 	}
 
 	public function render_settings_page(): void {

@@ -318,6 +318,7 @@ final class Node_Series {
 	public function render_term_color_field_add(): void {
 		?>
 		<div class="form-field">
+			<?php wp_nonce_field( 'node_series_save_color', 'node_series_color_nonce' ); ?>
 			<label for="node_series_color">プライマリカラー</label>
 			<input
 				type="text"
@@ -342,6 +343,7 @@ final class Node_Series {
 		<tr class="form-field">
 			<th scope="row"><label for="node_series_color">プライマリカラー</label></th>
 			<td>
+				<?php wp_nonce_field( 'node_series_save_color', 'node_series_color_nonce' ); ?>
 				<input
 					type="text"
 					id="node_series_color"
@@ -362,6 +364,13 @@ final class Node_Series {
 	 */
 	public function save_term_color_field( int $term_id ): void {
 		if ( ! current_user_can( 'manage_categories' ) || ! isset( $_POST['node_series_color'] ) ) {
+			return;
+		}
+
+		$nonce = isset( $_POST['node_series_color_nonce'] ) && is_string( $_POST['node_series_color_nonce'] )
+			? sanitize_text_field( wp_unslash( $_POST['node_series_color_nonce'] ) )
+			: '';
+		if ( '' === $nonce || ! wp_verify_nonce( $nonce, 'node_series_save_color' ) ) {
 			return;
 		}
 
@@ -473,7 +482,7 @@ final class Node_Series {
 			[
 				'post_type'      => 'post',
 				'post_status'    => 'any',
-				'posts_per_page' => -1,
+				'posts_per_page' => 200,
 				'no_found_rows'  => true,
 				'post__not_in'   => [ $exclude_post_id ],
 				'tax_query'      => [
@@ -782,7 +791,7 @@ function node_series_get_posts( int $term_id, bool $force_refresh = false ): arr
 		[
 			'post_type'      => 'post',
 			'post_status'    => 'publish',
-			'posts_per_page' => -1,
+			'posts_per_page' => 200,
 			'tax_query'      => [
 				[
 					'taxonomy' => 'node_series',
@@ -865,7 +874,7 @@ function node_series_count_posts_in_term( int $term_id ): int {
 		[
 			'post_type'      => 'post',
 			'post_status'    => 'any',
-			'posts_per_page' => -1,
+			'posts_per_page' => 200,
 			'fields'         => 'ids',
 			'no_found_rows'  => true,
 			'tax_query'      => [

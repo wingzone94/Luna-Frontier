@@ -183,9 +183,9 @@ if ( ! function_exists( 'node_ai_ajax_generate_summary' ) ) {
             wp_send_json_error(['message' => '記事本文が空です。']);
         }
 
-        $custom_prompt = isset($_POST['custom_prompt']) ? sanitize_text_field($_POST['custom_prompt']) : '';
-        $max_lines     = isset($_POST['max_lines']) ? intval($_POST['max_lines']) : 3;
-        $max_chars     = isset($_POST['max_chars']) ? intval($_POST['max_chars']) : 120;
+        $custom_prompt = isset($_POST['custom_prompt']) && is_scalar($_POST['custom_prompt']) ? mb_substr(sanitize_text_field(wp_unslash((string) $_POST['custom_prompt'])), 0, 1000) : '';
+        $max_lines     = isset($_POST['max_lines']) && is_scalar($_POST['max_lines']) ? max(1, min(10, intval($_POST['max_lines']))) : 3;
+        $max_chars     = isset($_POST['max_chars']) && is_scalar($_POST['max_chars']) ? max(20, min(1000, intval($_POST['max_chars']))) : 120;
 
         // 保存（将来の再生成時のデフォルト用）
         update_post_meta($post_id, '_node_ai_custom_prompt', $custom_prompt);

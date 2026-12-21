@@ -762,7 +762,7 @@ function node_the_series_banner($post_id = null, $extra_class = '') {
 
     $label = 'シリーズ「' . $series_position['term']->name . '」第' . $series_position['index'] . '回（全' . $series_position['total'] . '回）';
     $class = trim('m3-card__series-banner ' . $extra_class);
-    $color = function_exists('node_series_get_color') ? node_series_get_color($post_id) : null;
+    $color = function_exists('node_series_get_color') ? sanitize_hex_color((string) node_series_get_color($post_id)) : null;
     $style = $color ? ' style="--node-series-color: ' . esc_attr($color) . ';"' : '';
 
     echo '<span class="' . esc_attr($class) . '"' . $style . ' title="' . esc_attr($label) . '" aria-label="' . esc_attr($label) . '">';
