@@ -191,5 +191,26 @@ $print_button_position = function_exists( 'node_print_button_position' ) ? node_
         }
         ?>
     </div>
+    <?php
+    // Apply layout preferences as the markup is parsed. share-actions.js also handles blocked inline scripts.
+    wp_print_inline_script_tag(
+        <<<'JS'
+(function (section) {
+    const buttons = section.querySelector('[data-share-buttons]');
+    if (typeof navigator.share === 'function') {
+        buttons.querySelector('.m3-share-btn--system').hidden = false;
+    }
+    try {
+        if (localStorage.getItem('node-share-compact') === 'true') {
+            buttons.classList.add('is-compact');
+            section.querySelector('[data-share-view-toggle]').setAttribute('aria-checked', 'true');
+        }
+    } catch (error) {
+        // Storage is optional.
+    }
+})(document.currentScript.parentElement);
+JS
+    );
+    ?>
     <?php get_template_part( 'template-parts/preferred-source', null, array( 'context' => 'article' ) ); ?>
 </div>
