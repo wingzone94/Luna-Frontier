@@ -149,15 +149,17 @@
 }
 
 .m3-game-card__tab-next {
-    display: inline-grid;
-    place-items: center;
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-height: 44px;
+    font-size: .75rem;
+    white-space: nowrap;
     margin-bottom: 4px;
-    padding: 0;
+    padding: 0 4px 0 10px;
     border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: 50%;
+    border-radius: 999px;
     background: var(--md-sys-color-surface-container-highest);
     color: var(--md-sys-color-on-surface);
     cursor: pointer;

@@ -70,13 +70,13 @@
 
 /* 表示モード不一致の提案。自動消滅の同期通知とは別に、操作と閉じるを持つ。 */
 .m3-view-suggest {
-    position: fixed;
-    z-index: 10040;
+    width: min(100% - 32px, 68rem);
+    box-sizing: border-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-    margin: 0;
+    margin: 12px auto;
     padding: 12px 14px;
     border: 1px solid var(--md-sys-color-outline-variant, #d6c2b1);
     border-radius: 20px;
@@ -96,18 +96,6 @@
 .m3-view-suggest.is-visible {
     opacity: 1;
     transform: translateY(0);
-}
-
-.m3-view-suggest--header {
-    top: calc(var(--safe-area-top, 0px) + 76px);
-    right: 16px;
-    width: min(440px, calc(100vw - 32px));
-}
-
-.m3-view-suggest--mobile {
-    left: 12px;
-    right: 84px;
-    bottom: calc(12px + var(--safe-area-bottom, 0px));
 }
 
 .m3-view-suggest__text {
