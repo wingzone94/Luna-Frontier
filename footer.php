@@ -68,8 +68,7 @@ if ( ! $node_native_app ) {
 		<div class="lf-footer__bottom">
 			<div class="lf-footer__bottom-inner">
 				<p class="lf-footer__copyright">
-					&copy; <?php echo esc_html( gmdate( 'Y' ) ); ?> Luminous Core Team.
-					<span class="lf-footer__version">Luna Frontier v<?php echo esc_html( luna_frontier_display_version() ); ?></span>
+					&copy; <?php echo esc_html( gmdate( 'Y' ) ); ?> Luminous Core Team. <span class="lf-footer__version">Luna Frontier v<?php echo esc_html( luna_frontier_display_version() ); ?></span>
 				</p>
 
 			</div>

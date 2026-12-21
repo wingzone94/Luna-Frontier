@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const style = document.createElement('style');
         style.id = 'node-flow-styles';
         style.innerHTML =
-            '.node-flow-loader { display: flex; flex-direction: column; align-items: center; gap: 12px; }' +
+            '.node-flow-loader { grid-column: 1 / -1; width: 100%; clear: both; position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 12px; }' +
             '.node-flow-spinner { width: 36px; height: 36px; animation: node-flow-rotate 1.4s linear infinite; transform-origin: center center; }' +
             '.node-flow-spinner__path { stroke: var(--md-sys-color-primary, #FF9900); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1, 200; stroke-dashoffset: 0; animation: node-flow-dash 1.4s ease-in-out infinite; }' +
             '@keyframes node-flow-rotate { 100% { transform: rotate(360deg); } }' +

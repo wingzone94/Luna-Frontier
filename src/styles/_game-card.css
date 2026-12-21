@@ -66,6 +66,8 @@
 /* --- Platform Brand Actions --- */
 .m3-game-card__stores {
     overflow: hidden;
+    align-self: start;
+    min-height: 0;
     margin-top: 2px;
     border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 82%, transparent);
     border-radius: 8px;
