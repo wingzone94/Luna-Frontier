@@ -33,6 +33,25 @@ body.lf-theme .m3-related-card {
 	border-block-start: 3px solid var(--node-article-accent, var(--lf-brand));
 }
 
+body.lf-theme .m3-related-posts--simple .m3-related-card {
+	flex-direction: row;
+	align-items: center;
+}
+
+body.lf-theme .m3-related-posts--simple .m3-related-card__image {
+	flex: 0 0 28%;
+	max-inline-size: 7.5rem;
+}
+
+body.lf-theme .m3-related-posts--simple .m3-related-card__content {
+	min-inline-size: 0;
+	padding: var(--lf-space-xs);
+}
+
+body.lf-theme .m3-related-posts--simple .m3-related-card__title {
+	overflow-wrap: anywhere;
+}
+
 body.lf-theme[data-theme="dark"] .lf-card-spectrum,
 [data-theme="dark"] body.lf-theme .lf-card-spectrum {
 	--lf-card-current-accent: var(--lf-card-accent-dark, var(--lf-brand-text));
