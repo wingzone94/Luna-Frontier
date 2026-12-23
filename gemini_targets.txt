@@ -4,7 +4,6 @@
 ./inc/ajax.php
 ./inc/meta-boxes.php
 ./inc/utilities.php
-./inc/ogp-generator.php
 ./inc/media.php
 ./inc/category-meta.php
 ./inc/spotlight.php

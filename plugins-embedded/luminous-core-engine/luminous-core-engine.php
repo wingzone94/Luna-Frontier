@@ -704,6 +704,9 @@ namespace LuminousCore\Engine {
 						'args'                => array(
 							'q' => array(
 								'required'          => true,
+								'type'              => 'string',
+								'maxLength'         => 100,
+								'validate_callback' => 'rest_validate_request_arg',
 								'sanitize_callback' => 'sanitize_text_field',
 							),
 						),
@@ -739,10 +742,25 @@ namespace LuminousCore\Engine {
 		 * @return \WP_REST_Response|\WP_Error
 		 */
 		public function get_rest_tags( \WP_REST_Request $request ) {
+			// 検索結果 API と同じ IP 単位のレート制限を共有する。
+			if ( ! $this->allow_search_request() ) {
+				return new \WP_Error( 'lce_rate_limited', '検索リクエストが多すぎます。しばらく待ってから再試行してください。', array( 'status' => 429 ) );
+			}
+
 			$query = sanitize_text_field( (string) $request->get_param( 'q' ) );
 
 			if ( '' === $query ) {
 				return rest_ensure_response( array() );
+			}
+
+			if ( mb_strlen( $query ) > 100 ) {
+				return rest_ensure_response( array() );
+			}
+
+			$cache_key = 'lce_tags_' . md5( wp_cache_get_last_changed( 'terms' ) . ':' . wp_cache_get_last_changed( 'posts' ) . ':' . $query );
+			$cached    = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return rest_ensure_response( $cached );
 			}
 
 			$terms = get_terms(
@@ -760,15 +778,16 @@ namespace LuminousCore\Engine {
 				return $terms;
 			}
 
-			return rest_ensure_response(
-				array_map(
-					static fn( \WP_Term $term ): array => array(
-						'id'   => $term->term_id,
-						'name' => $term->name,
-					),
-					$terms
-				)
+			$payload = array_map(
+				static fn( \WP_Term $term ): array => array(
+					'id'   => $term->term_id,
+					'name' => $term->name,
+				),
+				$terms
 			);
+			set_transient( $cache_key, $payload, MINUTE_IN_SECONDS );
+
+			return rest_ensure_response( $payload );
 		}
 
 		private function apply_deterministic_orderby( array $args, string $search_keyword = '' ): array {

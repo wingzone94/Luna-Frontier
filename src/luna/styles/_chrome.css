@@ -345,6 +345,54 @@ body.lf-theme .lf-topic-nav__features .lf-topic-nav__label:lang(ja) {
 	overflow-wrap: anywhere;
 }
 
+/*
+ * N87 の折り返しは、特集1件を棚の幅（100cqi）に収める指定が 1001px 以上と
+ * タブレットPCモードにしか無かった。1000px 以下のトップ以外では li が内容幅
+ * （flex: 0 0 auto）のままなので、長い特集名が折り返されず横スクロールになっていた。
+ * 同じ指定をスマホ・タブレット幅にも適用し、1件ずつ棚の幅で折り返して全文表示する。
+ * トップのカード型（.lf-topic-nav--home）は対象にしない。
+ */
+@media (max-width: 1000px) {
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__features {
+		container-type: inline-size;
+		scroll-snap-type: inline mandatory;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__features > li {
+		flex: 0 0 100cqi;
+		min-inline-size: 0;
+		scroll-snap-align: start;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__features a {
+		max-inline-size: 100%;
+		justify-content: flex-start;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__features .lf-topic-nav__label {
+		min-inline-size: 0;
+		overflow: visible;
+		text-overflow: clip;
+	}
+}
+
+/*
+ * 359px 以下では SPOTLIGHT ラベルと「すべての特集」の間に残る幅が約110〜150pxしかなく、
+ * 棚の幅に収めても英単語が文字単位で割れてしまう。この幅だけ特集の列を次の行へ回し、
+ * 行全体の幅で折り返す。カード型にはしない。
+ */
+@media (max-width: 359px) {
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__group--spotlight {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
+
+	:where(html:not(.lf-tablet-pc)) body.lf-theme .lf-topic-nav:not(.lf-topic-nav--home) .lf-topic-nav__features {
+		flex: 1 1 100%;
+		order: 3;
+	}
+}
+
 /* ---------------------------------------------------------------------
  * Footer
  * --------------------------------------------------------------------- */

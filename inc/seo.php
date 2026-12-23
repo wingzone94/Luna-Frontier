@@ -204,6 +204,40 @@ function node_maybe_render_opensearch_description() {
 add_action( 'template_redirect', 'node_maybe_render_opensearch_description', 0 );
 
 /**
+ * サイトのキャッチフレーズが空のとき、トップページ用の説明文を既存ページから補う。
+ *
+ * 固定ページ「about」（このブログについて）が公開されていれば、その本文の
+ * 最初の一文を使う。新しい宣伝文は作らない。自動生成の抜粋は末尾に […] が
+ * 付くため使わない。
+ * 該当ページが無い、または本文が空なら空文字を返し、従来どおり出力しない。
+ */
+function node_seo_home_fallback_description(): string {
+    $page = get_page_by_path( 'about', OBJECT, 'page' );
+
+    if ( ! $page instanceof WP_Post || 'publish' !== $page->post_status || '' !== (string) $page->post_password ) {
+        return '';
+    }
+
+    $text = strip_shortcodes( excerpt_remove_blocks( (string) $page->post_content ) );
+    $text = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $text ) ) );
+
+    if ( '' === $text ) {
+        return '';
+    }
+
+    if ( preg_match( '/^(.+?[。！？])/u', $text, $matches ) ) {
+        $text = trim( $matches[1] );
+    }
+
+    /**
+     * Filters the front page description used when the site tagline is empty.
+     *
+     * @param string $text Description derived from the "about" page.
+     */
+    return (string) apply_filters( 'node_seo_home_fallback_description', $text );
+}
+
+/**
  * 2. 標準メタディスクリプションの出力
  */
 function node_seo_meta_description() {
@@ -249,6 +283,10 @@ function node_seo_meta_description() {
         $desc = term_description();
     } else {
         $desc = get_bloginfo( 'description' );
+
+        if ( '' === trim( (string) $desc ) && ( is_front_page() || is_home() ) && ! is_paged() ) {
+            $desc = node_seo_home_fallback_description();
+        }
     }
 
     $desc = wp_strip_all_tags( $desc );

@@ -92,7 +92,6 @@ require_once NODE_THEME_DIR . '/inc/image-repair-admin.php';
 require_once NODE_THEME_DIR . '/inc/seo.php';
 require_once NODE_THEME_DIR . '/inc/indexing.php';
 require_once NODE_THEME_DIR . '/inc/scheduler.php';
-require_once NODE_THEME_DIR . '/inc/ogp-generator.php';
 require_once NODE_THEME_DIR . '/inc/toc-engine.php';
 require_once NODE_THEME_DIR . '/inc/blogcard-store.php';
 require_once NODE_THEME_DIR . '/inc/blogcard.php';

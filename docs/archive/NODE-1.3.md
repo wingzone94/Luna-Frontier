@@ -305,8 +305,8 @@ Provider Adapter（interface Node_AI_Provider）
 - ゲート: 少数記事・極端記事を混ぜたケースで基準が乱高下しないこと（1.2.0の乱高下の再現テストを回帰として持つ）。
 
 ### 13.4 実装メモ
-- **既存の未使用関数を再活用**: `node_get_global_average_chars()` / `node_get_global_max_chars()`（[inc/utilities.php](inc/utilities.php)、transientキャッシュ付き。1.2.0のゲージ固定閾値化で呼出しが外れ、現在は定義のみ残る）。ただし素朴な mean / max のままでは 13.3 を満たさないため、中央値・パーセンタイル版へ拡張する。
-- 判定ロジックの正本 `node_get_article_ranking_info()`（[inc/utilities.php](inc/utilities.php)）を、絶対閾値ベースから平均基準ベースへ改修（色・ラベル・progress を同一基準から算出）。1.2.5時点の gauge は `rank_progress_map` の固定段階なので、これも相対算出へ置換。
+- **既存の未使用関数を再活用**: `node_get_global_average_chars()` / `node_get_global_max_chars()`（[inc/utilities.php](../../inc/utilities.php)、transientキャッシュ付き。1.2.0のゲージ固定閾値化で呼出しが外れ、現在は定義のみ残る）。ただし素朴な mean / max のままでは 13.3 を満たさないため、中央値・パーセンタイル版へ拡張する。
+- 判定ロジックの正本 `node_get_article_ranking_info()`（[inc/utilities.php](../../inc/utilities.php)）を、絶対閾値ベースから平均基準ベースへ改修（色・ラベル・progress を同一基準から算出）。1.2.5時点の gauge は `rank_progress_map` の固定段階なので、これも相対算出へ置換。
 - **「ブログ全体データの平均化」は分析用途（1.3の"作る/確かめる"側）でも活きる**が、読者向けバッジとは別物として整理してよい。本節はあくまで読者向けバッジを平均基準へ統一する話。
 
 ---
@@ -556,7 +556,7 @@ Manrope は字幅が広く終端が丸い幾何学系で、全大文字の見出
 
 ## 21. モバイルから RSS へ辿れない問題（フッターへ導線を追加）✅ 完了（2026-08-08）
 
-**発覚**: 本番のモバイルでヘッダーに RSS が見当たらない、という指摘から調査。原因は [src/styles/_header.css](src/styles/_header.css) の `@media (max-width: 600px)` 内にある `.m3-social-button, .m3-rss-button { display: none !important; }` で、**RSS・X・Discord の3つがまとめて非表示**になっていた（RSS 固有の問題ではない）。狭いヘッダーからアイコンを落とす判断自体は妥当。
+**発覚**: 本番のモバイルでヘッダーに RSS が見当たらない、という指摘から調査。原因は [src/styles/_header.css](../../src/styles/_header.css) の `@media (max-width: 600px)` 内にある `.m3-social-button, .m3-rss-button { display: none !important; }` で、**RSS・X・Discord の3つがまとめて非表示**になっていた（RSS 固有の問題ではない）。狭いヘッダーからアイコンを落とす判断自体は妥当。
 
 **問題は行き先の有無**。フッターの「Official SNS」には X・Discord があるが **RSS だけ無い**ため、モバイルでは RSS へ到達する導線がサイト内に1本も残っていなかった。
 
@@ -598,7 +598,7 @@ Manrope は字幅が広く終端が丸い幾何学系で、全大文字の見出
 * **`/spotlight/` と `/all-articles/` は §16 の `/headlines/` と違い廃止しない**。HEADLINE は単一カテゴリの別名だったが、SPOTLIGHT は複数カテゴリを束ね、ALL ARTICLES は全記事のページ送りで、どちらも標準アーカイブに代替物が無い。**廃止ではなく title / canonical を与えて正規化する**
 * **noindex とサイトマップ除外は必ず対で行う**。noindex だけ付けてサイトマップに残すと「送信された URL に noindex タグが追加されています」に変わるだけで、問題が別の欄へ移動する
 
-### 22.3 変更（[inc/indexing.php](inc/indexing.php) 新規）
+### 22.3 変更（[inc/indexing.php](../../inc/indexing.php) 新規）
 
 * `document_title_parts` — `/spotlight/`「SPOTLIGHT 特集一覧」、`/all-articles/`「記事一覧」。ページ送りは `page` 要素も付ける
 * `wp_head`（優先度10）— 上記2つに**自己参照 canonical**。ページ送りは各ページを自己参照にする（Google は rel=next/prev を見ないため、2ページ目以降を1ページ目へ集約すると本文が正規化先に存在しない状態になる）
@@ -622,7 +622,7 @@ Manrope は字幅が広く終端が丸い幾何学系で、全大文字の見出
 
 ### 22.6 回帰
 
-[tests/node-indexing-test.php](tests/node-indexing-test.php) を新規追加（11件）。薄いタグ/閾値ちょうど/カテゴリ/日付/単記事の noindex 判定、サイトマップ除外（親は除外・子は残す）、title、canonical、`entry` フィルタ不使用の固定を検証。`composer test` **303件 green**、`bun run verify:routes` **11/11 green**。
+[tests/node-indexing-test.php](../../tests/node-indexing-test.php) を新規追加（11件）。薄いタグ/閾値ちょうど/カテゴリ/日付/単記事の noindex 判定、サイトマップ除外（親は除外・子は残す）、title、canonical、`entry` フィルタ不使用の固定を検証。`composer test` **303件 green**、`bun run verify:routes` **11/11 green**。
 
 ---
 
@@ -641,7 +641,7 @@ https://luminous-core.net/?s=%7Bsearch_term_string%7D&m3_sort=alpha
 
 ### 23.1 原因
 
-[inc/seo.php](inc/seo.php) の WebSite スキーマで、`SearchAction` の `target` を**素の文字列**で書いていた。
+[inc/seo.php](../../inc/seo.php) の WebSite スキーマで、`SearchAction` の `target` を**素の文字列**で書いていた。
 
 ```php
 'target' => home_url( '/?s={search_term_string}' ),   // ← 文字列
@@ -649,19 +649,19 @@ https://luminous-core.net/?s=%7Bsearch_term_string%7D&m3_sort=alpha
 
 Google の Sitelinks Searchbox は `target` を **`EntryPoint` オブジェクト**で包み、URLは `urlTemplate` に入れる仕様。文字列で渡すと単なるリンクとみなされ、プレースホルダ入りのURLがそのまま取得される。
 
-`&m3_sort=` の3件は二次被害。クロールされた検索結果ページ（`noindex, follow`）に [search.php](search.php) の並び替えリンクが `rel` 無しの `<a href>` で並んでおり、**1ページが3件に増殖**していた。GSCのグラフが 2026-07-11 に 0→2、07-25 に 2→4 と段階的に増えているのはこのため。
+`&m3_sort=` の3件は二次被害。クロールされた検索結果ページ（`noindex, follow`）に [search.php](../../search.php) の並び替えリンクが `rel` 無しの `<a href>` で並んでおり、**1ページが3件に増殖**していた。GSCのグラフが 2026-07-11 に 0→2、07-25 に 2→4 と段階的に増えているのはこのため。
 
 **これらが `noindex` なのは正しい挙動**（WordPress 標準が検索結果に `noindex, follow` を付ける）。直すべきはページ側ではなく、**Googleがこれらを発見してしまう経路**のほう。
 
 ### 23.2 変更
 
-* [inc/seo.php](inc/seo.php) — `target` を `EntryPoint` + `urlTemplate` へ。`urlTemplate` は `esc_url()` を通さない（`{` `}` が壊れるため）
-* [search.php](search.php) — 並び替えリンクに `rel="nofollow"`。パラメータ増殖を止める
+* [inc/seo.php](../../inc/seo.php) — `target` を `EntryPoint` + `urlTemplate` へ。`urlTemplate` は `esc_url()` を通さない（`{` `}` が壊れるため）
+* [search.php](../../search.php) — 並び替えリンクに `rel="nofollow"`。パラメータ増殖を止める
 
 ### 23.3 検証
 
 * ローカル実測: WebSite スキーマが `EntryPoint` 形式になり `{search_term_string}` が壊れずに出力されること、`/?s=node` の並び替え3リンクすべてに `rel="nofollow"` が付き、ページ自体は `noindex, follow` のままであることを確認
-* [tests/node-indexing-test.php](tests/node-indexing-test.php) に3件追加（target が EntryPoint / プレースホルダがエスケープで壊れない / 並び替えリンクが nofollow）。`composer test` **306件 green**
+* [tests/node-indexing-test.php](../../tests/node-indexing-test.php) に3件追加（target が EntryPoint / プレースホルダがエスケープで壊れない / 並び替えリンクが nofollow）。`composer test` **306件 green**
 
 ### 23.4 残り
 
@@ -695,7 +695,7 @@ GSC の該当レポートを実際に開いて全URLを確認した（Chrome 経
 * `rel="shortlink"` は本番で出力されていない
 * 全ページのHTMLに `?p=` リンク 0件
 * RSS の `<guid>` はパーマリンク形式（`isPermaLink="false"` だが値は正規URL）
-* node-connect の X 投稿は `get_permalink()` を使用（[class-x-poster.php](plugins-embedded/node-connect/includes/class-x-poster.php)）
+* node-connect の X 投稿は `get_permalink()` を使用（[class-x-poster.php](../../plugins-embedded/node-connect/includes/class-x-poster.php)）
 
 サイト開設が 2026-05 で、初期のデフォルトパーマリンク（`?p=<ID>`）時代にクロールされたURLを Google が再試行し続けているだけと判断した。**301 が返っている＝正規URLへ統合されている**ので、GSC のこの欄は情報提供であり異常ではない。
 

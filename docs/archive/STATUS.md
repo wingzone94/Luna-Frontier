@@ -878,13 +878,13 @@ GSC「ページがインデックスに登録されなかった理由」6種類�
 
 ### 完了
 
-* [inc/indexing.php](inc/indexing.php) を新規追加し、[functions.php](functions.php) から読み込み
+* [inc/indexing.php](../../inc/indexing.php) を新規追加し、[functions.php](../../functions.php) から読み込み
   * 閾値未満のタグと日付アーカイブを `noindex, follow`
   * 同じ対象をサイトマップから `exclude`（`wp_sitemaps_taxonomies_query_args`）
   * `/category/spotlight/`（301の転送元）をサイトマップから除外。子カテゴリは残す
   * `/spotlight/` `/all-articles/` に title と自己参照 canonical
-* [tests/node-indexing-test.php](tests/node-indexing-test.php) 新規11件
-* [CHANGELOG.md](CHANGELOG.md) 1.3.0 に「検索エンジンへの見え方」を追加、[NODE-1.3.md](NODE-1.3.md) §22 を追加
+* [tests/node-indexing-test.php](../../tests/node-indexing-test.php) 新規11件
+* [CHANGELOG.md](../../CHANGELOG.md) 1.3.0 に「検索エンジンへの見え方」を追加、[NODE-1.3.md](NODE-1.3.md) §22 を追加
 
 ### 検証
 
@@ -910,8 +910,8 @@ GSC「ページがインデックスに登録されなかった理由」6種類�
 
 ユーザーが GSC からエクスポートした URL 4件はすべて `?s=%7Bsearch_term_string%7D` 系＝**構造化データのプレースホルダそのもの**だった。
 
-* 原因: [inc/seo.php](inc/seo.php) の `SearchAction` の `target` を素の文字列で書いていた。Google の仕様は `EntryPoint` オブジェクト + `urlTemplate`。文字列だとテンプレートが普通のURLとみなされクロールされる
-* `&m3_sort=` の3件は二次被害。[search.php](search.php) の並び替えリンクが `rel` 無しで、クロールされた検索結果1ページが3件に増殖していた
+* 原因: [inc/seo.php](../../inc/seo.php) の `SearchAction` の `target` を素の文字列で書いていた。Google の仕様は `EntryPoint` オブジェクト + `urlTemplate`。文字列だとテンプレートが普通のURLとみなされクロールされる
+* `&m3_sort=` の3件は二次被害。[search.php](../../search.php) の並び替えリンクが `rel` 無しで、クロールされた検索結果1ページが3件に増殖していた
 * これらが `noindex` なのは WordPress 標準の正しい挙動。直すべきは発見経路のほう
 * 対応: `target` を `EntryPoint` 形式へ、並び替えリンクに `rel="nofollow"`
 * 検証: `composer test` **306件 green**（新規3件）。ローカルでスキーマ出力と `rel="nofollow"`、検索ページが `noindex, follow` のままであることを実測
