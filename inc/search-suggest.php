@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const NODE_SEARCH_SUGGEST_PER_SOURCE = 5;
 const NODE_SEARCH_SUGGEST_LIMIT      = 6;
+const NODE_SEARCH_SUGGEST_MAX_LENGTH = 100;
+const NODE_SEARCH_SUGGEST_RATE_LIMIT = 60;
 
 /**
  * Register the public search suggestion REST route.
@@ -29,6 +31,8 @@ function node_register_search_suggest_route(): void {
 				'q' => array(
 					'required'          => true,
 					'type'              => 'string',
+					'maxLength'         => NODE_SEARCH_SUGGEST_MAX_LENGTH,
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => 'sanitize_text_field',
 				),
 			),
@@ -40,19 +44,52 @@ add_action( 'rest_api_init', 'node_register_search_suggest_route' );
 /**
  * Return search keyword suggestions.
  */
-function node_search_suggest_response( WP_REST_Request $request ): WP_REST_Response {
+function node_search_suggest_response( WP_REST_Request $request ) {
+	if ( ! node_search_suggest_allow_rate() ) {
+		return new WP_Error( 'node_search_suggest_rate_limited', '検索リクエストが多すぎます。しばらく待ってから再試行してください。', array( 'status' => 429 ) );
+	}
+
 	$query = trim( (string) $request->get_param( 'q' ) );
 
 	if ( '' === $query || mb_strlen( $query ) < 2 ) {
 		return rest_ensure_response( array() );
 	}
 
-	$suggestions = array_merge(
-		node_get_library_keyword_suggestions( $query ),
-		node_get_category_keyword_suggestions( $query )
-	);
+	// 長すぎる検索語はスキーマ検証でも拒否するが、念のためここでも打ち切る。
+	if ( mb_strlen( $query ) > NODE_SEARCH_SUGGEST_MAX_LENGTH ) {
+		return rest_ensure_response( array() );
+	}
 
-	return rest_ensure_response( node_merge_search_keyword_suggestions( $suggestions ) );
+	$cache_key = 'node_suggest_' . md5( wp_cache_get_last_changed( 'posts' ) . ':' . wp_cache_get_last_changed( 'terms' ) . ':' . $query );
+	$cached    = get_transient( $cache_key );
+	if ( is_array( $cached ) ) {
+		return rest_ensure_response( $cached );
+	}
+
+	$suggestions = node_merge_search_keyword_suggestions(
+		array_merge(
+			node_get_library_keyword_suggestions( $query ),
+			node_get_category_keyword_suggestions( $query )
+		)
+	);
+	set_transient( $cache_key, $suggestions, MINUTE_IN_SECONDS );
+
+	return rest_ensure_response( $suggestions );
+}
+
+/**
+ * Per-IP rate limit for the public suggestion route (same scheme as the search results API).
+ */
+function node_search_suggest_allow_rate(): bool {
+	$ip    = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
+	$key   = 'node_suggest_rl_' . substr( hash_hmac( 'sha256', '' !== $ip ? $ip : 'unknown', wp_salt( 'nonce' ) ), 0, 24 );
+	$count = (int) get_transient( $key );
+	if ( $count >= NODE_SEARCH_SUGGEST_RATE_LIMIT ) {
+		return false;
+	}
+	set_transient( $key, $count + 1, MINUTE_IN_SECONDS );
+
+	return true;
 }
 
 /**
