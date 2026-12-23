@@ -134,7 +134,9 @@ jobs:
             "$(grep -m1 '^Version:' style.css | awk '{print $2}')" > build.json
 
       - name: Create verification luna.zip
-        run: bash scripts/build-luna-zip.sh
+        run: |
+          bash scripts/build-luna-zip.sh
+          bash scripts/build-plugin-zips.sh luminous-core-engine node-series
 
       - name: Run PHPUnit
         env:
