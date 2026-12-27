@@ -28,8 +28,8 @@ function luna_frontier_render_reading_aside( int $post_id ): void {
 		return;
 	}
 
-	$toc_items = function_exists( 'node_get_article_toc_items' )
-		? node_get_article_toc_items( $post_id )
+	$toc_items = function_exists( 'node_get_article_toc_export_items' )
+		? node_get_article_toc_export_items( $post_id )
 		: array();
 
 	$series = function_exists( 'node_series_get_toc_data' )
@@ -55,9 +55,6 @@ function luna_frontier_render_reading_aside( int $post_id ): void {
 		return;
 	}
 
-	$current_page = function_exists( 'node_get_current_multipage_number' )
-		? (int) node_get_current_multipage_number()
-		: 1;
 	?>
 	<aside class="lf-reading-aside" aria-label="この記事の読み進め情報">
 
@@ -66,15 +63,8 @@ function luna_frontier_render_reading_aside( int $post_id ): void {
 				<h2 class="lf-aside-block__title lf-system-label" id="lf-aside-toc-title">Contents</h2>
 				<ol class="lf-toc">
 					<?php foreach ( $toc_items as $item ) : ?>
-						<?php
-						$item_page = (int) ( $item['page'] ?? 1 );
-						$anchor    = '#' . ltrim( (string) $item['id'], '#' );
-						$href      = ( $item_page === $current_page || ! function_exists( 'node_get_multipage_url' ) )
-							? $anchor
-							: node_get_multipage_url( $item_page, $post_id ) . $anchor;
-						?>
 						<li class="lf-toc__item" data-level="<?php echo esc_attr( (string) $item['level'] ); ?>">
-							<a class="lf-toc__link" href="<?php echo esc_url( $href ); ?>"><?php echo esc_html( (string) $item['text'] ); ?></a>
+							<a class="lf-toc__link" href="<?php echo esc_url( $item['href'] ); ?>"><?php echo esc_html( (string) $item['text'] ); ?></a>
 						</li>
 					<?php endforeach; ?>
 				</ol>

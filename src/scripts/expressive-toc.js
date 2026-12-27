@@ -477,7 +477,7 @@ export function initExpressiveFloatingTOC() {
                 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 requestedTocId = targetId;
                 requestedTocUntil = performance.now() + 800;
-                history.replaceState(null, '', `#${targetId}`);
+                history.replaceState(null, '', href);
                 const scrollTop = getScrollTarget(heading);
                 try {
                     window.scrollTo({

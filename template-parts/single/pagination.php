@@ -13,19 +13,33 @@ if ( (int) $numpages <= 1 ) {
     return;
 }
 
-$current_multipage = max( 1, (int) $page );
-
-$get_multipage_url = static function ( int $page_number ): string {
-    $link = _wp_link_page( $page_number );
-
-    if ( preg_match( '/href=(["\'])(.*?)\1/', $link, $match ) ) {
-        return html_entity_decode( $match[2], ENT_QUOTES, get_bloginfo( 'charset' ) );
+$current_multipage = node_get_current_multipage_number();
+$preview = '';
+if ( $current_multipage < $numpages && ! post_password_required() ) {
+    foreach ( node_get_article_toc_items() as $item ) {
+        if ( $item['page'] !== $current_multipage + 1 ) {
+            continue;
+        }
+        if ( '' === $preview || 'h2' === $item['level'] ) {
+            $preview = $item['text'];
+        }
+        if ( 'h2' === $item['level'] ) {
+            break;
+        }
     }
-
-    return get_permalink();
-};
+}
 ?>
 <div class="m3-article__pagination-container m3-reveal">
+    <nav class="lf-page-steps" aria-label="記事の前後のページ">
+        <label for="lf-page-progress"><?php printf( '%d / %d ページ', $current_multipage, $numpages ); ?></label>
+        <progress id="lf-page-progress" value="<?php echo (int) $current_multipage; ?>" max="<?php echo (int) $numpages; ?>"></progress>
+        <?php if ( $current_multipage > 1 ) : ?>
+            <a rel="prev" href="<?php echo esc_url( node_get_multipage_url( $current_multipage - 1 ) ); ?>">← 前のページ</a>
+        <?php endif; ?>
+        <?php if ( $current_multipage < $numpages ) : ?>
+            <a rel="next" href="<?php echo esc_url( node_get_multipage_url( $current_multipage + 1 ) ); ?>">次のページ →<?php if ( $preview ) : ?><span><?php echo esc_html( $preview ); ?></span><?php endif; ?></a>
+        <?php endif; ?>
+    </nav>
     <div class="m3-article__pagination-main-row">
         <div class="m3-article__pagination-row">
             <nav class="m3-article-pagination m3-pagination--split" aria-label="<?php esc_attr_e( '記事のページ', 'node' ); ?>">
@@ -37,7 +51,7 @@ $get_multipage_url = static function ( int $page_number ): string {
                     <div class="m3-pagination__select-wrapper">
                         <select id="m3-page-selector" class="m3-pagination__select" aria-label="<?php esc_attr_e( 'ページを選択', 'node' ); ?>">
                             <?php for ( $i = 1; $i <= (int) $numpages; $i++ ) : ?>
-                                <option value="<?php echo esc_url( $get_multipage_url( $i ) ); ?>" <?php selected( $i, $current_multipage ); ?>>
+                                <option value="<?php echo esc_url( node_get_multipage_url( $i ) ); ?>" <?php selected( $i, $current_multipage ); ?>>
                                     <?php echo esc_html( sprintf( '%1$d/%2$d', $i, $numpages ) ); ?>
                                 </option>
                             <?php endfor; ?>
@@ -46,8 +60,8 @@ $get_multipage_url = static function ( int $page_number ): string {
                     </div>
                     <div class="m3-pagination__numbers">
                         <?php
-                        $first_url = $get_multipage_url( 1 );
-                        $pagination_display_pages = array( 1, 2, 3, (int) $numpages );
+                        $first_url = node_get_multipage_url( 1 );
+                        $pagination_display_pages = array( 1, $current_multipage - 1, $current_multipage, $current_multipage + 1, (int) $numpages );
                         $pagination_display_pages = array_values(
                             array_unique(
                                 array_filter(
@@ -86,13 +100,13 @@ $get_multipage_url = static function ( int $page_number ): string {
                             if ( $is_current ) {
                                 echo '<span class="' . $class_attr . '" aria-current="page">' . esc_html( (string) $i ) . '</span>';
                             } else {
-                                echo '<a href="' . esc_url( $get_multipage_url( $i ) ) . '" class="' . $class_attr . '" aria-label="' . esc_attr( sprintf( __( 'ページ %d へ', 'node' ), $i ) ) . '">' . esc_html( (string) $i ) . '</a>';
+                                echo '<a href="' . esc_url( node_get_multipage_url( $i ) ) . '" class="' . $class_attr . '" aria-label="' . esc_attr( sprintf( __( 'ページ %d へ', 'node' ), $i ) ) . '">' . esc_html( (string) $i ) . '</a>';
                             }
 
                             $last_rendered_page = $i;
                         }
 
-                        $last_url = $get_multipage_url( (int) $numpages );
+                        $last_url = node_get_multipage_url( (int) $numpages );
 
                         if ( $current_multipage < (int) $numpages ) {
                             echo '<a href="' . esc_url( $last_url ) . '" class="m3-pagination__number m3-pagination__number--icon" aria-label="' . esc_attr__( '最後のページへ', 'node' ) . '"><span class="material-symbols-outlined" data-icon="last_page" aria-hidden="true"></span></a>';

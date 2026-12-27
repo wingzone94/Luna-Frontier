@@ -66,7 +66,7 @@
         initShareViewToggles();
     }
 
-    const showCopyToast = () => {
+    const showCopyToast = (message) => {
         let toast = document.querySelector('.node-copy-toast');
 
         if (!toast) {
@@ -75,10 +75,11 @@
             toast.setAttribute('role', 'status');
             toast.setAttribute('aria-live', 'polite');
             toast.setAttribute('aria-atomic', 'true');
-            toast.innerHTML = '<span class="material-symbols-outlined" data-icon="check_circle" aria-hidden="true"></span><span>タイトルとURLをコピーしました</span>';
+            toast.innerHTML = '<span class="material-symbols-outlined" data-icon="check_circle" aria-hidden="true"></span><span></span>';
             document.body.appendChild(toast);
         }
 
+        toast.lastElementChild.textContent = message;
         window.clearTimeout(copyToastTimer);
         toast.classList.remove('is-visible');
         window.requestAnimationFrame(() => toast.classList.add('is-visible'));
@@ -118,16 +119,9 @@
     };
 
     const resetCopyFeedback = (btn) => {
-        const copyIcon = btn.querySelector('.m3-copy-icon') || btn.querySelector('.material-symbols-outlined');
-        const copyLabel = btn.querySelector('.m3-copy-label') || btn.querySelector('.m3-share-btn__label');
 
         btn.classList.remove('is-success', 'is-copy-armed');
         btn.dataset.copyStage = '';
-        if (copyIcon && btn.dataset.copyOriginalIcon) {
-            copyIcon.dataset.icon = btn.dataset.copyOriginalIcon;
-            copyIcon.textContent = '';
-        }
-        if (copyLabel && btn.dataset.copyOriginalLabel) copyLabel.textContent = btn.dataset.copyOriginalLabel;
         if (btn.dataset.copyOriginalAriaLabel) {
             btn.setAttribute('aria-label', btn.dataset.copyOriginalAriaLabel);
         } else {
@@ -144,11 +138,13 @@
                 success = true;
             } else { throw new Error(); }
         } catch (err) {
+            const focused = document.activeElement;
             const textarea = document.createElement('textarea');
             textarea.value = targetText; textarea.style.position = 'fixed'; textarea.style.opacity = '0';
             document.body.appendChild(textarea); textarea.select();
             try { success = document.execCommand('copy'); } catch (e) { success = false; }
             document.body.removeChild(textarea);
+            focused?.focus?.({ preventScroll: true });
         }
         if (success) {
             const previousTimer = copyResetTimers.get(btn);
@@ -156,20 +152,12 @@
 
             btn.classList.add('is-success');
             btn.classList.toggle('is-copy-armed', Boolean(options.armed));
-            const copyIcon = btn.querySelector('.m3-copy-icon') || btn.querySelector('.material-symbols-outlined');
-            const copyLabel = btn.querySelector('.m3-copy-label') || btn.querySelector('.m3-share-btn__label');
-            if (copyIcon && !btn.dataset.copyOriginalIcon) btn.dataset.copyOriginalIcon = copyIcon.dataset.icon || '';
-            if (copyLabel && !btn.dataset.copyOriginalLabel) btn.dataset.copyOriginalLabel = copyLabel.textContent;
             if (!Object.prototype.hasOwnProperty.call(btn.dataset, 'copyOriginalAriaLabel')) {
                 btn.dataset.copyOriginalAriaLabel = btn.getAttribute('aria-label') || '';
             }
-            if (copyIcon) {
-                copyIcon.dataset.icon = 'check';
-                copyIcon.textContent = '';
-            }
-            if (copyLabel) copyLabel.textContent = options.label || 'コピーしました！';
-            btn.setAttribute('aria-label', options.ariaLabel || options.label || 'コピーしました');
-            if (typeof gsap !== 'undefined') gsap.fromTo(btn, { scale: 0.92 }, { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.3)" });
+            const message = options.ariaLabel || 'コピーしました';
+            btn.setAttribute('aria-label', message);
+            showCopyToast(message);
             const timer = window.setTimeout(() => resetCopyFeedback(btn), options.resetAfter || 2500);
             copyResetTimers.set(btn, timer);
         }
@@ -209,14 +197,11 @@
                     const titleAndUrl = sharePayload.title
                         ? `${sharePayload.title}\n${sharePayload.url}`
                         : sharePayload.url;
-                    const copied = await executeCopy(btn, titleAndUrl, {
-                        label: '両方コピー済み',
+                    await executeCopy(btn, titleAndUrl, {
                         ariaLabel: 'タイトルとURLをコピーしました',
                     });
-                    if (copied) showCopyToast();
                 } else {
                     const copied = await executeCopy(btn, sharePayload.url, {
-                        label: 'もう一度押す',
                         ariaLabel: 'URLをコピーしました。もう一度押すとタイトルとURLをコピーします',
                         armed: true,
                         resetAfter: 4000,

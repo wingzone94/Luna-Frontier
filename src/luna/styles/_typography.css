@@ -152,7 +152,7 @@ body.lf-theme .m3-article__body h6:not(:where(.m3-notice *)) {
 	text-wrap: pretty;
 
 	/* 目次・アンカーリンクからの着地位置。固定ヘッダーぶん確保する（§35）。 */
-	scroll-margin-top: calc(64px + var(--lf-space-m));
+	scroll-margin-top: calc(var(--node-header-content-offset, 80px) + var(--wp-admin--admin-bar--height, 0px));
 }
 
 /*

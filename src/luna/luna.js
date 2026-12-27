@@ -317,12 +317,18 @@ function isSinglePostView() {
     || document.body.classList.contains('single-post');
 }
 
+function tocId(link) {
+  if (!link.getAttribute('href')?.startsWith('#')) return '';
+  try { return decodeURIComponent(link.hash.slice(1)); }
+  catch { return ''; }
+}
+
 function findAsideTocLink(targetId) {
   if (!targetId) return null;
 
   return Array.from(document.querySelectorAll('.lf-aside-block--toc .lf-toc__link')).find((link) => {
     const href = link.getAttribute('href') || '';
-    return href === `#${targetId}` || link.hash.slice(1) === targetId;
+    return href === `#${targetId}` || tocId(link) === targetId;
   }) || null;
 }
 
@@ -406,7 +412,7 @@ function markCurrentTocLink(list, targetId) {
 
   let current = null;
   list.querySelectorAll('.lf-toc__link').forEach((link) => {
-    const isCurrent = link.hash.slice(1) === targetId;
+    const isCurrent = tocId(link) === targetId;
     link.classList.toggle('is-current', isCurrent);
     if (isCurrent) {
       link.setAttribute('aria-current', 'location');
@@ -593,7 +599,7 @@ function setupAsideTocProgress() {
   if (!list || !article) return;
 
   const headings = Array.from(list.querySelectorAll('.lf-toc__link'))
-    .map((link) => ({ link, heading: document.getElementById(link.hash.slice(1)) }))
+    .map((link) => ({ link, heading: document.getElementById(tocId(link)) }))
     .filter((entry) => entry.heading);
 
   if (!headings.length) return;

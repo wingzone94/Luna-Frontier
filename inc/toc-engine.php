@@ -26,7 +26,7 @@ function node_get_current_multipage_number() {
 
 function node_extract_heading_id_from_attr( $attr ) {
     if ( preg_match( '/\sid=(["\'])(.*?)\1/i', $attr, $match ) ) {
-        return trim( $match[2] );
+        return html_entity_decode( trim( $match[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
     }
 
     return '';
@@ -163,7 +163,12 @@ function node_toc_classify_heading( string $inner, string $attr, bool $inside_sp
 }
 
 function node_create_toc_heading_id( $text, array &$used_ids ) {
-    $base_id = sanitize_title( $text );
+    // A URL fragment is decoded by the browser before matching the DOM id.
+    $slug = sanitize_title( $text );
+    $base_id = rawurldecode( $slug );
+    if ( ! preg_match( '/^[^\s\x00-\x1f]+$/u', $base_id ) ) {
+        $base_id = $slug;
+    }
 
     if ( empty( $base_id ) ) {
         $base_id = 'section-' . substr( md5( $text ), 0, 8 );
@@ -240,6 +245,15 @@ function node_get_article_heading_index( $post_id = null ) {
     $used_ids = array();
     $pattern  = '/<(h[1-6])\b([^>]*)>(.*?)<\/\1>/is';
 
+    // Reserve editor anchors before allocating automatic slugs, including later pages.
+    $anchors = new WP_HTML_Tag_Processor( $content );
+    while ( $anchors->next_tag() ) {
+        $anchor = $anchors->get_attribute( 'id' );
+        if ( is_string( $anchor ) && '' !== $anchor ) {
+            $used_ids[] = $anchor;
+        }
+    }
+    $claimed = array();
     foreach ( $pages as $page_index => $page_content ) {
         if ( ! preg_match_all( $pattern, node_mark_toc_spoiler_headings( node_mark_shortcode_spoiler_headings( $page_content ) ), $matches, PREG_SET_ORDER ) ) {
             continue;
@@ -255,10 +269,11 @@ function node_get_article_heading_index( $post_id = null ) {
             $text        = $classified['text'];
             $existing_id = node_extract_heading_id_from_attr( $match[2] );
             // Keep the heading's place in the private index without generating a fragment from spoiler text.
-            $id          = $existing_id ? $existing_id : node_create_toc_heading_id( $is_spoiler ? 'spoiler-heading' : $text, $used_ids );
-
-            if ( $existing_id && ! in_array( $existing_id, $used_ids, true ) ) {
-                $used_ids[] = $existing_id;
+            if ( '' !== $existing_id && ! isset( $claimed[ $existing_id ] ) ) {
+                $id = $existing_id;
+                $claimed[ $id ] = true;
+            } else {
+                $id = node_create_toc_heading_id( $is_spoiler ? 'spoiler-heading' : $text, $used_ids );
             }
 
             $items[] = array(
@@ -314,8 +329,8 @@ function node_get_article_toc_export_items( $post_id = null ) {
     return array_map(
         static function ( $item ) use ( $post_id, $current_page ) {
             $item['href']    = ( (int) $item['page'] === $current_page )
-                ? '#' . $item['id']
-                : node_get_multipage_url( (int) $item['page'], $post_id ) . '#' . $item['id'];
+                ? '#' . rawurlencode( $item['id'] )
+                : node_get_multipage_url( (int) $item['page'], $post_id ) . '#' . rawurlencode( $item['id'] );
             $item['current'] = ( (int) $item['page'] === $current_page );
 
             return $item;
@@ -342,8 +357,12 @@ function node_add_heading_ids( $content ) {
             }
         )
     );
-    $heading_index = 0;
-    $used_ids      = array();
+    // Match by level and wording. A block inserted by a filter must never
+    // consume the next unrelated heading. Keep repeated headings in source order.
+    $queues = array();
+    foreach ( array_reverse( $page_items ) as $item ) {
+        $queues[ $item['level'] ][ $item['text'] ][] = $item['id'];
+    }
     $pattern       = '/<(h[1-6])\b([^>]*)>(.*?)<\/\1>/is';
     $spans         = array_merge( node_spoiler_shortcode_spans( $content ), node_html_spoiler_element_spans( $content ) );
     if ( ! preg_match_all( $pattern, $content, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
@@ -364,18 +383,20 @@ function node_add_heading_ids( $content ) {
             continue;
         }
 
-        $toc_item = $page_items[ $heading_index ] ?? null;
-        $heading_index++;
-
-        if ( node_extract_heading_id_from_attr( $match[2][0] ) ) {
+        $level = strtolower( $match[1][0] );
+        $text = $classified['text'];
+        if ( empty( $queues[ $level ][ $text ] ) ) {
             $output .= $full;
             continue;
         }
-
-        $id = $toc_item['id'] ?? node_create_toc_heading_id( $classified['spoiler'] ? 'spoiler-heading' : $classified['text'], $used_ids );
-        $output .= '<' . $match[1][0] . $match[2][0] . ' id="' . esc_attr( $id ) . '">' . $match[3][0] . '</' . $match[1][0] . '>';
+        $id = array_pop( $queues[ $level ][ $text ] );
+        $heading = new WP_HTML_Tag_Processor( $full );
+        $heading->next_tag();
+        $heading->set_attribute( 'id', $id );
+        $output .= $heading->get_updated_html();
     }
 
     return $output . substr( $content, $cursor );
 }
-add_filter( 'the_content', 'node_add_heading_ids', 15 );
+// Run on saved markup before do_blocks (9), typography and shortcodes.
+add_filter( 'the_content', 'node_add_heading_ids', 8 );
