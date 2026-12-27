@@ -162,7 +162,6 @@
     transform: scale(0.96);
 }
 
-.m3-share-buttons .m3-share-btn:hover,
 .m3-platform-button:hover {
     filter: saturate(1.08) brightness(1.04);
     transform: translateY(-2px);

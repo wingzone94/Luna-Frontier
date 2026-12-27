@@ -92,7 +92,7 @@
 }
 .m3-share-buttons { 
     display: grid !important; 
-    grid-template-columns: repeat(4, 1fr) !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 16px !important; 
     width: 100% !important;
     max-width: 680px !important;
@@ -104,11 +104,12 @@
     align-items: center !important; 
     justify-content: center !important;
     height: 48px !important; 
-    min-width: 100px !important; /* コンテンツに合わせて広がるように最小幅を設定 */
+    min-width: 0 !important;
+    box-sizing: border-box;
     width: auto !important; /* 固定幅ではなく自動幅に */
-    padding: 0 20px !important; 
+    padding: 0 4px !important;
     border-radius: 24px !important; 
-    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), filter 0.2s, box-shadow 0.2s;
+    transition: filter 0.2s, box-shadow 0.2s;
     border: none; 
     position: relative;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
@@ -249,8 +250,17 @@
 
 .m3-share-buttons .m3-share-btn:hover {
     filter: brightness(1.1);
-    transform: translateY(-2px);
     box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+}
+
+.m3-share-buttons .m3-share-btn:active {
+    filter: brightness(0.92);
+}
+
+@media (min-width: 600px) and (max-width: 760px) {
+    .m3-share-buttons:not(.is-compact) {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
 }
 
 .node-preferred-source {
@@ -390,6 +400,10 @@
     background-color: #FF9900 !important;
     color: #ffffff !important;
     border: 1px solid #FF9900 !important;
+}
+.m3-share-btn--copy:not(.is-success) .m3-copy-icon > path,
+.m3-share-btn--copy.is-success .m3-copy-icon > g {
+    visibility: hidden;
 }
 .m3-share-btn--copy.is-copy-armed {
     background-color: #e88900 !important;

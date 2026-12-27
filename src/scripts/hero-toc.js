@@ -25,12 +25,13 @@ export function initHeroTOC() {
     };
 
     const jumpToHash = (value) => {
-        const id = value.replace(/^#/, '');
+        let id;
+        try { id = decodeURIComponent(value.slice(1)); } catch { return false; }
         const target = document.getElementById(id);
         if (!target) return false;
         const top = target.getBoundingClientRect().top + window.scrollY - Math.max(88, getHeaderHeight() + 16);
         window.scrollTo({ top, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-        history.replaceState(null, '', `#${id}`);
+        history.replaceState(null, '', value);
         return true;
     };
 

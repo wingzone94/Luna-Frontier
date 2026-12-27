@@ -181,7 +181,10 @@ $print_button_position = function_exists( 'node_print_button_position' ) ? node_
                 data-share-title="<?php echo esc_attr($title); ?>"
                 title="タイトルとURLをコピー" 
                 aria-label="この記事のタイトルとURLをコピーする">
-            <span class="material-symbols-outlined m3-copy-icon" data-icon="content_copy" aria-hidden="true"></span>
+            <svg class="m3-share-btn__icon m3-copy-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <g><rect x="8" y="8" width="12" height="14" rx="2"/><path d="M5 16H4V2h12v3"/></g>
+                <path d="m4 12 5 5L20 6"/>
+            </svg>
             <span class="m3-share-btn__label m3-copy-label">コピー</span>
         </button>
 
@@ -191,5 +194,25 @@ $print_button_position = function_exists( 'node_print_button_position' ) ? node_
         }
         ?>
     </div>
+    <?php
+    // Resolve the grid before the deferred bundle loads. share-actions also
+    // initializes it when inline scripts are blocked by the site's CSP.
+    wp_print_inline_script_tag( <<<'JS'
+(() => {
+    const section = document.currentScript?.closest('.m3-share-section');
+    if (!section) return;
+    if (typeof navigator.share === 'function') {
+        section.querySelector('.m3-share-btn--system')?.removeAttribute('hidden');
+    }
+    try {
+        if (localStorage.getItem('node-share-compact') === 'true') {
+            section.querySelector('[data-share-buttons]').classList.add('is-compact');
+            section.querySelector('[data-share-view-toggle]').setAttribute('aria-checked', 'true');
+        }
+    } catch {}
+})();
+JS
+    );
+    ?>
     <?php get_template_part( 'template-parts/preferred-source', null, array( 'context' => 'article' ) ); ?>
 </div>
