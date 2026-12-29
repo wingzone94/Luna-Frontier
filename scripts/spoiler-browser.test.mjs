@@ -22,7 +22,7 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
                 const response = await page.goto(url.href, { waitUntil: 'load' });
                 assert.equal(response?.status(), 200);
                 // The normal TOC must not index the closed descendant, or shift the
-                // public anchors. The JS-enabled floating TOC consumes the export.
+                // public anchors.
                 const hiddenHeading = page.locator('details.wp-block-node-spoiler h2').first();
                 assert.equal(await hiddenHeading.textContent(), 'SPOILER_HEADING_TEST');
                 assert.equal(await hiddenHeading.isVisible(), false);
@@ -34,16 +34,8 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
                     assert.equal(await page.locator('h2#' + id).textContent(), publicHeadings[i]);
                 }
                 if (javaScriptEnabled) {
-                    const trigger = page.locator('#m3-toc-trigger');
-                    // The fixture need not activate the scroll threshold for the button.
-                    await trigger.evaluate(el => el.click());
-                    const floating = page.locator('#m3-sticky-toc');
-                    await floating.waitFor({ state: 'visible' });
-                    for (const label of publicHeadings) {
-                        await floating.getByText(label, { exact: true }).waitFor({ state: 'visible' });
-                    }
-                    assert.equal(await floating.getByText('SPOILER_HEADING_TEST', { exact: true }).count(), 0);
-                    await floating.getByText('Public B', { exact: true }).click();
+                    assert.equal(await page.locator('#m3-toc-trigger, #m3-sticky-toc').count(), 0);
+                    await standard.nth(1).click();
                     assert.equal(new URL(page.url()).hash, '#public-b');
                     await page.evaluate(() => window.scrollTo(0, 0));
                 }
@@ -141,7 +133,7 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
 
 const emptyTocUrl = new URL(process.env.SPOILER_EMPTY_TOC_URL);
 for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
-    test(engine + ' mobile floating toc matches the public heading and hides when none remain', async () => {
+    test(engine + ' mobile static toc matches the public heading and hides when none remain', async () => {
         const browser = await browserType.launch();
         try {
             const page = await browser.newPage({
@@ -168,30 +160,12 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
             assert.equal(await page.locator('a.lf-toc__link').count(), 0);
 
             await page.goto(url.href, { waitUntil: 'load' });
-            await page.waitForFunction(() => {
-                const card = document.querySelector('.m3-article__header-card, .lf-article-header');
-                if (!card) return false;
-                const past = card.getBoundingClientRect().bottom + window.scrollY + 120;
-                window.scrollTo(0, past);
-                const button = document.getElementById('m3-toc-trigger');
-                if (!button) return false;
-                const style = getComputedStyle(button);
-                const rect = button.getBoundingClientRect();
-                return style.display !== 'none' && style.visibility === 'visible' && rect.width >= 48 && rect.height >= 48;
-            });
-            await page.locator('#m3-toc-trigger').click();
-            const floating = page.locator('#m3-sticky-toc');
-            await floating.waitFor({ state: 'visible' });
-            const floatingLinks = floating.locator('a.m3-toc-link');
-            const standardLinks = page.locator('ol.lf-toc').first().locator('a.lf-toc__link');
-            assert.deepEqual(await floatingLinks.allTextContents(), await standardLinks.allTextContents());
-            assert.deepEqual(await floatingLinks.evaluateAll(links => links.map(link => link.getAttribute('href'))), await standardLinks.evaluateAll(links => links.map(link => link.getAttribute('href'))));
-            assert.equal(await floating.getByText('SPOILER_HEADING_TEST', { exact: true }).count(), 0);
-            await floating.getByRole('link', { name: 'Public B', exact: true }).click();
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            assert.equal(await page.locator('#m3-toc-trigger, #m3-sticky-toc, .lf-heading-toc').count(), 0);
+            const links = page.locator('ol.lf-toc').first().locator('a.lf-toc__link');
+            assert.equal(await links.filter({ hasText: 'SPOILER_HEADING_TEST' }).count(), 0);
+            await links.filter({ hasText: 'Public B' }).tap();
             await page.waitForFunction(() => location.hash === '#public-b');
-            const current = page.locator('#m3-toc-container a[aria-current="location"]');
-            assert.equal(await current.getAttribute('href'), '#public-b');
-            assert.equal(await page.locator('h2#public-b').evaluate(heading => heading.id), 'public-b');
         } finally {
             await browser.close();
         }

@@ -13,7 +13,7 @@ test('template-parts/components/floating-actions.php: pull tab markup exists and
 
     assert.ok(
         phpContent.includes("is_singular( 'post' )"),
-        "Template must scope pull tab and TOC trigger to is_singular( 'post' )"
+        "Template must scope pull tab to is_singular( 'post' )"
     );
     assert.ok(
         !/is_singular\(\s*\)/.test(phpContent),
@@ -37,8 +37,8 @@ test('template-parts/components/floating-actions.php: pull tab markup exists and
         'Initial aria-expanded must be true'
     );
     assert.ok(
-        phpContent.includes('aria-controls="m3-back-to-top m3-toc-trigger"'),
-        'aria-controls must target both back-to-top and toc-trigger'
+        phpContent.includes('aria-controls="m3-back-to-top"'),
+        'aria-controls must target only back-to-top'
     );
     assert.ok(
         phpContent.includes('data-icon="expand_less"'),
@@ -102,8 +102,8 @@ test('CSS: pull tab & bottom dock share unified 767px breakpoint and clean colla
     assert.ok(
         tocFabCss.includes('.m3-action-stack.has-pull-tab.is-collapsed .m3-fab')
             && tocFabCss.includes('.m3-action-stack.has-pull-tab.is-collapsed #m3-toc-trigger.toc-ready')
-            && tocFabCss.includes('body.is-hero-passed .m3-action-stack.is-singular:not(.is-collapsed) #m3-toc-trigger.toc-ready'),
-        'Collapsed rule must hide all FABs including toc-ready after hero pass'
+            && !tocFabCss.includes('body.is-hero-passed .m3-action-stack.is-singular:not(.is-collapsed) #m3-toc-trigger.toc-ready'),
+        'Hero scrolling must not restore a floating TOC'
     );
     assert.ok(
         tocFabCss.includes('[data-theme="dark"] .m3-action-stack.has-pull-tab .m3-action-pull-tab'),

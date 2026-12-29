@@ -65,7 +65,8 @@ test('Luna search cards restore full titles and metadata when text size changes'
         const lunaCss = ['style', 'luna-style'].map(name => readFileSync(new URL(`../dist/css/${name}.css`, import.meta.url), 'utf8')).join('\n');
         await page.addStyleTag({ content: lunaCss });
         const luna = readFileSync(new URL('../src/luna/luna.js', import.meta.url), 'utf8');
-        const titleLogic = luna.slice(luna.indexOf('const TITLE_SELECTOR'), luna.indexOf('const ARTICLE_HEADING_SELECTOR'));
+        const titleLogic = luna.match(/const TITLE_SELECTOR[\s\S]*?function setupTitleAutoFit\(\)[\s\S]*?^}/m)?.[0];
+        assert.ok(titleLogic, 'Title sizing functions must be present');
         await page.evaluate(`${titleLogic};setupTitleAutoFit();`);
         for (const size of [16, 32, 64, 16]) {
             await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, size);

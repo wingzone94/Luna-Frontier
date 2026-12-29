@@ -5,7 +5,6 @@ import { initSearchBar } from './scripts/search-bar';
 import { initArticleNavigation } from './scripts/article-navigation';
 import { initHeroInfoBubble, initHomeDateTabs, initSectionArchiveLinks } from './scripts/home-layout';
 import { initHeadlineCarousel } from './scripts/headline-carousel';
-import { initExpressiveFloatingTOC } from './scripts/expressive-toc';
 import { initHeroTOC } from './scripts/hero-toc';
 import { initFloatingActions } from './scripts/floating-actions';
 import { initReadingProgressSingleOnly } from './scripts/reading-progress';
@@ -477,7 +476,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         initNodeLibraryNintendoWarnings,
         initNodeLibrarySteamEmbedToggles,
         initNodeLibrarySalePriceAnimationLoader,
-        initExpressiveFloatingTOC,
         initHeroTOC,
         initFloatingActions,
         initSmartHeader,
