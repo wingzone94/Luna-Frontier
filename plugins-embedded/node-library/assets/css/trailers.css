@@ -1,0 +1,25 @@
+.node-library-trailers__list {
+	display: grid;
+	gap: var(--lf-space-m, 1rem);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.node-library-trailers__list > li {
+	min-inline-size: 0;
+}
+.node-library-trailers__list iframe {
+	display: block;
+	inline-size: 100%;
+	block-size: auto;
+	aspect-ratio: 16 / 9;
+	border: 0;
+	border-radius: var(--lf-radius-m, .75rem);
+}
+.node-library-trailers__list a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 48px;
+	overflow-wrap: anywhere;
+	text-decoration: underline;
+}
