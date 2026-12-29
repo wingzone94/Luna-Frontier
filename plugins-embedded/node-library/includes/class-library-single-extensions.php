@@ -203,7 +203,14 @@ final class Node_Library_Single_Extensions {
 			$link['price_date']       = '';
 			$link['list_price_label'] = '';
 			$link['discount_percent'] = 0;
-			if ( in_array( $store, Node_Library_Store::price_stores(), true ) ) {
+			if ( 'ps' === $store && self::is_japanese_store_url( $link['url'] ) ) {
+				$current = Node_Library_Store::ps_price_snapshot( $post_id, $ids['ps'] );
+				if ( null !== $current ) {
+					$link['price_label']   = self::format_currency( $current['price'], $current['currency'] );
+					$link['price_numeric'] = (float) $current['price'];
+					$link['price_date']    = substr( self::format_jst_datetime( $current['recorded_at'] ), 0, 10 );
+				}
+			} elseif ( in_array( $store, Node_Library_Store::price_stores(), true ) ) {
 				if ( ! array_key_exists( $store, $prices ) ) {
 					$prices[ $store ] = Node_Library_Prices::effective_offer( Node_Library_Prices::current( $post_id, $store ) );
 				}
