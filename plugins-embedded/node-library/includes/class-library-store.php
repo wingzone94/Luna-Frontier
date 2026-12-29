@@ -76,6 +76,17 @@ final class Node_Library_Store {
 	}
 
 	public static function routes(): void {
+		register_rest_route( 'node-library/v1', '/refresh-ps-price', array(
+			'methods' => 'POST', 'callback' => array( self::class, 'refresh_ps_price' ),
+			'permission_callback' => static function ( $request ) {
+				$id = absint( $request->get_param( 'post_id' ) );
+				return $id && 'node_library' === get_post_type( $id ) && current_user_can( 'edit_post', $id );
+			},
+			'args' => array(
+				'post_id' => array( 'type' => 'integer', 'required' => true, 'minimum' => 1 ),
+				'product_id' => array( 'type' => 'string', 'required' => true, 'maxLength' => 64 ),
+			),
+		) );
 		register_rest_route( 'node-library/v1', '/fetch-store', array(
 			'methods' => 'POST', 'callback' => array( self::class, 'preview' ),
 			'permission_callback' => static function ( $request ) {
@@ -108,6 +119,68 @@ final class Node_Library_Store {
 			return self::ADAPTERS[ $store ]::fetch_price( $id );
 		}
 		return new WP_Error( 'unsupported_store', '価格取得に対応していないストアです。', array( 'status' => 400 ) );
+	}
+
+	/** Manually refresh the saved Japanese product; never modify editorial metadata or price history. */
+	public static function refresh_ps_price( WP_REST_Request $request ) {
+		$post_id = (int) $request['post_id'];
+		$ids     = (array) get_post_meta( $post_id, '_node_library_store_ids', true );
+		$id      = $ids['ps'] ?? '';
+		if ( ! is_string( $id ) || ! str_starts_with( $id, 'JP' ) || ! Node_Library_PS_Store::valid_id( $id ) ) {
+			return new WP_Error( 'invalid_ps_price_id', '日本のPlayStation Storeの商品IDを先に保存してください。', array( 'status' => 400 ) );
+		}
+		if ( $id !== $request['product_id'] ) {
+			return new WP_Error( 'ps_price_id_changed', '商品IDが変更されました。編集画面を再読み込みしてください。', array( 'status' => 409 ) );
+		}
+		$offer = self::fetch_price( 'ps', $id );
+		if ( is_wp_error( $offer ) ) {
+			return $offer;
+		}
+		$ids = (array) get_post_meta( $post_id, '_node_library_store_ids', true );
+		if ( $id !== ( $ids['ps'] ?? null ) ) {
+			return new WP_Error( 'ps_price_id_changed', '取得中に商品IDが変更されました。', array( 'status' => 409 ) );
+		}
+		$snapshot = array( 'id' => $id, 'store' => 'ps', 'price' => $offer, 'fetched_at' => gmdate( 'c' ), 'source' => 'playstation_graphql' );
+		update_post_meta( $post_id, '_node_library_ps_price_snapshot', wp_slash( $snapshot ) );
+		if ( get_post_meta( $post_id, '_node_library_ps_price_snapshot', true ) !== $snapshot ) {
+			return new WP_Error( 'ps_price_save_failed', '価格を保存できませんでした。', array( 'status' => 500 ) );
+		}
+		if ( function_exists( 'node_library_queue_related_cache_invalidation' ) ) {
+			node_library_queue_related_cache_invalidation( $post_id );
+		}
+		return rest_ensure_response( $snapshot );
+	}
+
+	/** Latest matching manual observation, including existing catalogue snapshots. */
+	public static function ps_price_snapshot( int $post_id, string $id ): ?array {
+		if ( ! str_starts_with( $id, 'JP' ) || ! Node_Library_PS_Store::valid_id( $id ) ) {
+			return null;
+		}
+		$catalog = (array) get_post_meta( $post_id, '_node_library_catalog', true );
+		$latest  = null;
+		$time    = 0;
+		foreach ( array( $catalog['ps'] ?? null, get_post_meta( $post_id, '_node_library_ps_price_snapshot', true ) ) as $entry ) {
+			if ( ! is_array( $entry ) || $id !== ( $entry['id'] ?? null ) || 'ps' !== ( $entry['store'] ?? null ) || 'playstation_graphql' !== ( $entry['source'] ?? null ) || ! is_string( $entry['fetched_at'] ?? null ) ) {
+				continue;
+			}
+			$stamp = strtotime( $entry['fetched_at'] );
+			if ( false !== $stamp && $stamp >= $time && $stamp <= time() ) {
+				$latest = $entry;
+				$time   = $stamp;
+			}
+		}
+		$price = $latest['price'] ?? null;
+		if ( ! is_array( $price ) || 'JPY' !== ( $price['currency'] ?? null ) || ! is_numeric( $price['price'] ?? null ) || ! is_numeric( $price['list_price'] ?? null ) || (float) $price['price'] < 0 || (float) $price['price'] > (float) $price['list_price'] ) {
+			return null;
+		}
+		// An expired discount is not a currently observed regular-price offer.
+		if ( (float) $price['price'] < (float) $price['list_price'] && ! empty( $price['sale_end'] ) ) {
+			$end = strtotime( $price['sale_end'] . ' UTC' );
+			if ( false === $end || $end <= time() ) {
+				return null;
+			}
+		}
+		return array( 'price' => $price['price'], 'currency' => 'JPY', 'recorded_at' => gmdate( 'Y-m-d H:i:s', $time ) );
 	}
 
 	public static function preview( WP_REST_Request $request ) {
@@ -144,6 +217,13 @@ final class Node_Library_Store {
 			<pre id="node-library-store-preview-text" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
 			<button type="button" class="button" id="node-library-apply-store"><?php esc_html_e( '確認した情報を編集欄へ反映', 'node-library' ); ?></button>
 		</div>
+		<?php
+		$saved_ids = (array) get_post_meta( $post->ID, '_node_library_store_ids', true );
+		$ps_id     = $saved_ids['ps'] ?? '';
+		if ( is_string( $ps_id ) && str_starts_with( $ps_id, 'JP' ) && Node_Library_PS_Store::valid_id( $ps_id ) ) : ?>
+			<p><button type="button" class="button button-secondary" id="node-library-refresh-ps-price" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" data-product-id="<?php echo esc_attr( $ps_id ); ?>"><?php esc_html_e( '保存済みPS Store商品の価格のみ取得・保存', 'node-library' ); ?></button></p>
+			<p id="node-library-refresh-ps-price-status" role="status" aria-live="polite"></p>
+		<?php endif; ?>
 		<input type="hidden" name="node_library_catalog_ticket" id="node-library-catalog-ticket" value="">
 		<p class="description"><?php esc_html_e( '取得だけでは保存しません。プレビューを確認して編集欄へ反映し、最後に項目を保存してください。APIが提供しない情報は未設定のままです。', 'node-library' ); ?></p>
 		<?php

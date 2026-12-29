@@ -140,3 +140,26 @@
         status.textContent = '編集欄へ反映しました。項目を保存すると画像・関連商品も記録されます（価格は定期ポーリング時に自動記録されます）。';
     });
 })();
+
+// Manual PS Store observation is intentionally separate from full catalogue Apply.
+(function () {
+    var button = document.getElementById('node-library-refresh-ps-price');
+    var status = document.getElementById('node-library-refresh-ps-price-status');
+    if (!button || !status || !window.wp || !window.wp.apiFetch) return;
+    button.addEventListener('click', function () {
+        if (button.disabled || !window.confirm('保存済みの商品ID ' + button.dataset.productId + ' の価格のみを取得して保存しますか？')) return;
+        button.disabled = true;
+        status.textContent = 'PS Storeの価格を取得中…';
+        window.wp.apiFetch({
+            path: '/node-library/v1/refresh-ps-price',
+            method: 'POST',
+            data: { post_id: Number(button.dataset.postId), product_id: button.dataset.productId }
+        }).then(function (data) {
+            status.textContent = data.price
+                ? '価格を保存しました: ¥' + Number(data.price.price).toLocaleString('ja-JP')
+                : '購入可能な価格情報がないことを記録しました。';
+        }).catch(function (error) {
+            status.textContent = error.message || '価格を取得できませんでした。';
+        }).finally(function () { button.disabled = false; });
+    });
+})();

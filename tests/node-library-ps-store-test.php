@@ -24,6 +24,93 @@ class Node_Library_PS_Store_Test extends WP_UnitTestCase {
 		$this->assertNotContains( 'ps', $stores );
 	}
 
+	public function test_manual_ps_price_refresh_updates_only_matching_dated_store_card(): void {
+		$id = 'JP0230-PPSA29660_00-GTAVISTANDARD001';
+		Node_Library::instance()->register_cpt();
+		$item = self::factory()->post->create( array( 'post_type' => 'node_library', 'post_title' => 'Original title', 'post_status' => 'publish' ) );
+		$url = 'https://store.playstation.com/ja-jp/product/' . $id;
+		$ids = array( 'ps' => $id, 'steam' => '42' );
+		$links = array(
+			array( 'platform' => 'PS5', 'url' => $url ),
+			array( 'platform' => 'PS5', 'url' => 'https://store.playstation.com/ja-jp/product/' . self::ELDEN_RING_ID ),
+		);
+		update_post_meta( $item, '_node_library_store_ids', $ids );
+		update_post_meta( $item, '_node_library_links', $links );
+		$original_catalog = array( 'steam' => array( 'title' => 'Unchanged' ) );
+		update_post_meta( $item, '_node_library_catalog', $original_catalog );
+		$request = new WP_REST_Request( 'POST', '/node-library/v1/refresh-ps-price' );
+		$request->set_param( 'post_id', $item );
+		$request->set_param( 'product_id', $id );
+		$this->assertSame( '', Node_Library_Single_Extensions::store_offers( $item, $links )[0]['price_label'] );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, rest_do_request( $request )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request->set_param( 'product_id', self::ELDEN_RING_ID );
+		$this->assertSame( 409, rest_do_request( $request )->get_status() );
+		$request->set_param( 'product_id', $id );
+		$mock = static function () use ( $id ) {
+			return array(
+				'response' => array( 'code' => 200 ), 'headers' => array(),
+				'body' => wp_json_encode( array( 'data' => array( 'productRetrieve' => array(
+					'__typename' => 'Product', 'id' => $id, 'webctas' => array( array(
+						'type' => 'ADD_TO_CART', 'price' => array( 'applicability' => 'APPLICABLE', 'currencyCode' => 'JPY', 'basePriceValue' => 9800, 'discountedValue' => 9800 ),
+					) ),
+				) ) ) ),
+			);
+		};
+		add_filter( 'pre_http_request', $mock );
+		try {
+			$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		} finally {
+			remove_filter( 'pre_http_request', $mock );
+		}
+		$offers = Node_Library_Single_Extensions::store_offers( $item, $links );
+		$this->assertSame( '¥9,800', $offers[0]['price_label'] );
+		$this->assertSame( wp_date( 'Y/m/d', time(), new DateTimeZone( 'Asia/Tokyo' ) ), $offers[0]['price_date'] );
+		$this->assertSame( 0, $offers[0]['discount_percent'] );
+		$this->assertSame( '', $offers[1]['price_label'] );
+		$this->assertSame( '', $offers[2]['price_label'] );
+		$this->assertEquals( $ids, get_post_meta( $item, '_node_library_store_ids', true ) );
+		$this->assertSame( $links, get_post_meta( $item, '_node_library_links', true ) );
+		$this->assertSame( $original_catalog, get_post_meta( $item, '_node_library_catalog', true ) );
+		$this->assertSame( 'Original title', get_post_field( 'post_title', $item ) );
+		$this->assertNotContains( 'ps', Node_Library_Store::price_stores() );
+		$this->assertNull( Node_Library_Prices::current( $item, 'ps' ) );
+		$game_info = array( 'title' => 'Original title', 'links' => $offers, 'subscription_badges' => array() );
+		ob_start();
+		include NODE_LIBRARY_DIR . 'templates/card-library.php';
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '¥9,800', $html );
+		$this->assertStringContainsString( '価格記録日', $html );
+		$latest = get_post_meta( $item, '_node_library_ps_price_snapshot', true );
+		$latest['price'] = null;
+		update_post_meta( $item, '_node_library_ps_price_snapshot', $latest );
+		$this->assertSame( '', Node_Library_Single_Extensions::store_offers( $item, $links )[0]['price_label'] );
+	}
+
+	public function test_ps_catalog_snapshot_is_dated_and_not_reused_for_another_product_or_expired_sale(): void {
+		Node_Library::instance()->register_cpt();
+		$item = self::factory()->post->create( array( 'post_type' => 'node_library', 'post_status' => 'publish' ) );
+		$id = self::ELDEN_RING_ID;
+		update_post_meta( $item, '_node_library_store_ids', array( 'ps' => $id ) );
+		$snapshot = array(
+			'store' => 'ps', 'id' => $id, 'source' => 'playstation_graphql',
+			'fetched_at' => '2026-01-01T16:00:00+00:00',
+			'price' => array( 'price' => 9240, 'list_price' => 9240, 'currency' => 'JPY' ),
+		);
+		update_post_meta( $item, '_node_library_catalog', array( 'ps' => $snapshot ) );
+		$offers = Node_Library_Single_Extensions::store_offers( $item, array() );
+		$this->assertSame( '¥9,240', $offers[0]['price_label'] );
+		$this->assertSame( '2026/01/02', $offers[0]['price_date'] );
+		$snapshot['id'] = 'JP0230-PPSA29660_00-GTAVISTANDARD001';
+		update_post_meta( $item, '_node_library_catalog', array( 'ps' => $snapshot ) );
+		$this->assertSame( '', Node_Library_Single_Extensions::store_offers( $item, array() )[0]['price_label'] );
+		$snapshot['id'] = $id;
+		$snapshot['price'] = array( 'price' => 6000, 'list_price' => 9240, 'currency' => 'JPY', 'sale_end' => '2026-01-02 00:00:00' );
+		update_post_meta( $item, '_node_library_catalog', array( 'ps' => $snapshot ) );
+		$this->assertSame( '', Node_Library_Single_Extensions::store_offers( $item, array() )[0]['price_label'] );
+	}
+
 	public function test_elden_ring_fixture_maps_all_verified_fields_and_sale_end(): void {
 		$sale_end_ms = ( time() + ( 2 * DAY_IN_SECONDS ) ) * 1000;
 		$seen_ops    = array();
