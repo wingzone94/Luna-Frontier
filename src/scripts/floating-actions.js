@@ -1,5 +1,5 @@
 /**
- * Floating action stack (back-to-top, comments, AI, TOC trigger visibility).
+ * Floating action stack (back-to-top, comments, AI).
  */
 
 import { isTabletPcMode } from './device-mode';
@@ -16,8 +16,6 @@ export function initFloatingActions() {
     const isSingle = document.body.classList.contains('single-post');
     const showBackToTopContext = isSingle || isSinglePostView() || isIndexOrArchiveView();
     const backToTop = document.getElementById('m3-back-to-top');
-    const tocTrigger = document.getElementById('m3-toc-trigger');
-    const tocPanel = document.getElementById('m3-sticky-toc');
     const readingBody = document.querySelector('.m3-article__body');
     const pullTab = document.getElementById('m3-action-pull-tab');
     const form = document.querySelector('#respond');
@@ -29,13 +27,8 @@ export function initFloatingActions() {
     });
 
     if (!isSingle) {
-        actionStack.classList.remove('is-singular', 'has-pull-tab', 'is-collapsed', 'is-has-toc');
+        actionStack.classList.remove('is-singular', 'has-pull-tab', 'is-collapsed');
         pullTab?.remove();
-        tocTrigger?.remove();
-        tocPanel?.classList.remove('is-active');
-        tocPanel?.remove();
-        document.querySelector('.m3-toc-scrim')?.remove();
-        document.body.classList.remove('is-active-toc');
     }
 
     const mobileDockMedia = window.matchMedia(MOBILE_DOCK_QUERY);
@@ -63,18 +56,14 @@ export function initFloatingActions() {
         const shouldHide = isMobileDock && isCollapsed;
         if (shouldHide) {
             const active = document.activeElement;
-            if (active && (backToTop?.contains(active) || tocTrigger?.contains(active))) {
+            if (active && backToTop?.contains(active)) {
                 pullTab.focus({ preventScroll: true });
             }
             backToTop?.setAttribute('tabindex', '-1');
-            tocTrigger?.setAttribute('tabindex', '-1');
             backToTop?.setAttribute('aria-hidden', 'true');
-            tocTrigger?.setAttribute('aria-hidden', 'true');
         } else {
             backToTop?.removeAttribute('tabindex');
-            tocTrigger?.removeAttribute('tabindex');
             backToTop?.removeAttribute('aria-hidden');
-            tocTrigger?.removeAttribute('aria-hidden');
         }
     };
 
@@ -130,7 +119,7 @@ export function initFloatingActions() {
                     isRespondIntersecting = formBounds.top < window.innerHeight && formBounds.bottom > 0;
                 }
 
-                // Give the comment form the viewport while visible or focused; keep TOP/TOC available before and after.
+                // Give the comment form the viewport while visible or focused; keep TOP available before and after.
                 const editing = Boolean(
                     form && (form.contains(document.activeElement) || isRespondIntersecting)
                 );
@@ -213,7 +202,6 @@ export function initFloatingActions() {
     }
 
     updateVisibility();
-
 
     window.addEventListener('scroll', scheduleVisibilityUpdate, { passive: true });
     window.addEventListener('resize', scheduleVisibilityUpdate, { passive: true });
