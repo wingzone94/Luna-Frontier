@@ -1,11 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// JS（floating-actions.js / expressive-toc.js）と適用条件を一致させ、固定ページ等での不要生成・レイアウトシフトを防ぐ。
 $is_single_post = is_singular( 'post' );
-$node_has_public_toc = $is_single_post
-	&& function_exists( 'node_get_article_toc_items' )
-	&& node_get_article_toc_items( get_queried_object_id() );
 ?>
 <div class="m3-action-stack<?php echo $is_single_post ? ' is-singular' : ''; ?>">
     <?php if ( $is_single_post ) : ?>
@@ -15,7 +11,7 @@ $node_has_public_toc = $is_single_post
             class="m3-action-pull-tab"
             aria-label="<?php esc_attr_e( '追従ボタンを折りたたむ', 'node' ); ?>"
             aria-expanded="true"
-            aria-controls="m3-back-to-top m3-toc-trigger">
+            aria-controls="m3-back-to-top">
         <span class="m3-action-pull-tab__icon material-symbols-outlined" data-icon="expand_less" aria-hidden="true"></span>
     </button>
     <?php endif; ?>
@@ -27,12 +23,4 @@ $node_has_public_toc = $is_single_post
         <span class="m3-fab-label-top">最上部へ戻る</span>
     </button>
 
-    <?php if ( $is_single_post ) : ?>
-    <!-- 2. TOC Trigger -->
-    <button type="button" aria-label="目次を表示" id="m3-toc-trigger" class="m3-fab m3-fab--extended m3-fab--mobile-hidden<?php echo $node_has_public_toc ? ' toc-ready' : ''; ?>">
-        <span class="material-symbols-outlined" data-icon="list" aria-hidden="true"></span>
-        <span class="m3-fab-text">目次</span>
-        <span class="m3-fab-label-top">目次を表示</span>
-    </button>
-    <?php endif; ?>
 </div>

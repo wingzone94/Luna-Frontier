@@ -28,14 +28,11 @@ try {
         {
             await page.locator('.wp-block-heading').nth(1).evaluate(el => el.scrollIntoView());
             for (const index of [1, cross]) {
-                if (await page.locator('.lf-aside-block--toc a').first().isVisible()) {
-                    const link = page.locator('.lf-aside-block--toc a').nth(index);
-                    if (width < 1000) await link.tap();
-                    else await link.click();
-                } else {
-                    await page.locator('#m3-toc-trigger').tap();
-                    await page.locator('#m3-toc-container .m3-toc-link').nth(index).tap();
-                }
+                assert.equal(await page.locator('#m3-toc-trigger, #m3-sticky-toc, .lf-heading-toc').count(), 0);
+                assert.equal(await page.locator('.lf-aside-block--toc').evaluate(el => getComputedStyle(el).position), 'static');
+                const link = page.locator('.lf-aside-block--toc a').nth(index);
+                if (width < 1000) await link.tap();
+                else await link.click();
                 await page.waitForURL(new URL(links[index].href, url).href);
                 await page.waitForFunction(text => {
                     const heading = document.getElementById(decodeURIComponent(location.hash.slice(1)));

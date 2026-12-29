@@ -131,7 +131,7 @@ native_app_assert( str_contains( $header, "data-native-app=\"1\"" ) && str_conta
 native_app_assert( str_contains( $footer, '$node_native_app' ) && str_contains( $footer, 'floating-actions' ), 'footer は native のときフッターと FAB を出さない' );
 native_app_assert( str_contains( $single, 'node_is_native_app()' ) && str_contains( $single, 'm3-inline-toc' ), '本文内目次は残し関連記事は分岐する' );
 native_app_assert( str_contains( $share, 'node_is_native_app()' ), '共有ボタンは native で出さない' );
-native_app_assert( str_contains( $toc, 'm3-article-toc-data' ) && str_contains( $toc, 'node_is_native_app()' ), '目次データは残し固定目次は出さない' );
+native_app_assert( str_contains( $toc, 'm3-article-toc-data' ) && ! str_contains( $toc, 'm3-sticky-toc' ), '目次データは残し固定目次は出さない' );
 native_app_assert( str_contains( $seo, 'node_is_native_app()' ), 'パンくずは native で return する' );
 native_app_assert( str_contains( $suggest, "dataset.nativeApp === '1'" ), '表示モード提案は native で出さない' );
 

@@ -12,7 +12,7 @@ export function initFloatingActions() {
     const actionStack = document.querySelector('.m3-action-stack');
     if (!actionStack) return;
 
-    // Template (floating-actions.php) outputs .is-singular / pullTab / tocTrigger only on single-post.
+    // Template (floating-actions.php) outputs .is-singular / pullTab only on single-post.
     const isSingle = document.body.classList.contains('single-post');
     const showBackToTopContext = isSingle || isSinglePostView() || isIndexOrArchiveView();
     const backToTop = document.getElementById('m3-back-to-top');
@@ -214,20 +214,9 @@ export function initFloatingActions() {
 
     updateVisibility();
 
-    if (typeof MutationObserver === 'function') {
-        // expressive-toc.js re-adds .is-visible on delayed re-renders; keep hidden/visible synchronized with lastVisible.
-        const classSyncObserver = new MutationObserver(() => {
-            if (typeof lastVisible !== 'boolean') return;
-            if (actionStack.hidden !== !lastVisible || actionStack.classList.contains('is-visible') !== lastVisible) {
-                applyVisibility(lastVisible);
-            }
-        });
-        classSyncObserver.observe(actionStack, { attributes: true, attributeFilter: ['class', 'hidden'] });
-    }
 
     window.addEventListener('scroll', scheduleVisibilityUpdate, { passive: true });
     window.addEventListener('resize', scheduleVisibilityUpdate, { passive: true });
-    document.addEventListener('m3:toc:ready', updateVisibility);
     document.addEventListener('focusin', scheduleVisibilityUpdate);
     document.addEventListener('focusout', () => queueMicrotask(scheduleVisibilityUpdate));
 }

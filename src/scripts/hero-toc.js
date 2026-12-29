@@ -6,17 +6,11 @@ import { isSinglePostView } from './page-state';
  *
  * - ヒーロー内のネイティブ <select>（hero.php がサーバーサイド出力）で見出しへジャンプ。
  *   現在ページの見出しはスムーズスクロール、別ページの見出しはそのページURLへ遷移。
- * - モバイルでは、ヒーロー（タイトルカード）を通過して "ある程度スクロール" したら、
- *   既存の目次FAB(#m3-toc-trigger)＋追従目次パネル(#m3-sticky-toc)を自動表示する
- *   （`body.is-hero-passed` を付与し CSS 側で FAB を出す）。FABのクリック挙動・
- *   パネル開閉・現在見出しハイライトは expressive-toc.js の既存実装をそのまま使う。
- * - PC は従来どおり（FABは常時表示、ヒーロー内プルダウンは非表示）。ここでは何もしない。
  */
 export function initHeroTOC() {
     if (!isSinglePostView()) return;
 
     const heroSelect = document.querySelector('[data-hero-toc-select]');
-    const heroCard = document.querySelector('.m3-article__header-card, .lf-article-header');
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const getHeaderHeight = () => {
@@ -213,29 +207,4 @@ export function initHeroTOC() {
         }
     }
 
-    // ---- ヒーロー通過検知 → 目次FABの自動表示（モバイルは CSS 側で出し分け） ----
-    // 目次項目が無い記事では FAB 自体が toc-ready にならないため、ここでの付与は無害。
-    if (heroCard) {
-        const setPassed = (passed) => {
-            document.body.classList.toggle('is-hero-passed', passed);
-        };
-
-        if ('IntersectionObserver' in window) {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-                    setPassed(scrolledPast);
-                });
-            }, { threshold: 0, rootMargin: '-72px 0px 0px 0px' });
-            observer.observe(heroCard);
-        } else {
-            // フォールバック: スクロール量で判定
-            const onScroll = () => {
-                const rect = heroCard.getBoundingClientRect();
-                setPassed(rect.bottom < 72);
-            };
-            window.addEventListener('scroll', onScroll, { passive: true });
-            onScroll();
-        }
-    }
 }
