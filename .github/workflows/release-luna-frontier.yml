@@ -4,7 +4,7 @@ name: Release Luna Frontier
 # luna-frontier-v{version}-{build_id} に対する Release を作る。
 #
 # - push では動かない。ブランチ HEAD は ZIP の配信元にしない。
-# - Asset はテーマZIP、Library／Interactive単体ZIP、luna-release.json、SHA256SUMS。
+# - Asset はテーマZIP、全同梱プラグインの単体ZIP、luna-release.json、SHA256SUMS。
 #   sha256 を ZIP 内 build.json に書くと自己言及になり一致しないため、必ず luna-release.json のみが保持する。
 # - タグの再作成・移動はしない（既存タグがあれば失敗終了）。
 # - Luna Library 単体版は production_plugins/node-library.zip を同じ Release で配布する。
@@ -165,8 +165,12 @@ jobs:
           if [[ "$TAG" == luna-frontier-v2.1.0-* ]]; then
             notes=(--notes-file docs/luna-2.1-release-notes.md)
           fi
+          plugin_assets=()
+          while IFS= read -r slug; do
+            plugin_assets+=("production_plugins/$slug.zip")
+          done < <(bash scripts/build-plugin-zips.sh --list)
           gh release create "$TAG" \
-            luna.zip production_plugins/node-library.zip production_plugins/luna-interactive.zip luna-release.json SHA256SUMS \
+            luna.zip "${plugin_assets[@]}" luna-release.json SHA256SUMS \
             --repo wingzone94/Luna-Frontier \
             --latest \
             --title "Luna Frontier $TAG" \
